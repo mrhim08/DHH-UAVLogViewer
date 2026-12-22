@@ -1,9 +1,8 @@
 name: Deploy
 
+# Disabled in DHH Log Viewer: nothing is published to the outside; run it by hand only
 on:
-    push:
-        branches:
-            - master
+    workflow_dispatch:
 
 jobs:
     build:

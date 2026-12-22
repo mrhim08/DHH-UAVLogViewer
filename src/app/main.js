@@ -3,6 +3,7 @@ import App from "./App.vue";
 import router from "./router";
 import { eventHub } from "@/shared/lib/eventHub.js";
 import { initLeapSeconds } from "@/shared/lib/datetools.js";
+import { cesiumBaseUrl } from "@/shared/lib/cesiumBase.js";
 import "@/features/widgets/core/widget.css";
 
 // Bootstrap 5 styles; the few components the app needs are in shared/ui
@@ -12,6 +13,9 @@ import { collapseToggle } from "@/shared/ui/collapseToggle.js";
 import "@fortawesome/fontawesome-free/css/all.css";
 // the dark theme, after Bootstrap so that it wins
 import "./theme.css";
+
+// Cesium reads this global when it first builds a resource URL (the 3D view, after mounting)
+window.CESIUM_BASE_URL = cesiumBaseUrl(window.location.href);
 
 // Fetch leap-seconds.list before mounting so log parsing uses the
 // runtime table. Falls back to the built-in one on failure, so the
@@ -23,13 +27,3 @@ app.use(router);
 app.directive("collapse-toggle", collapseToggle);
 app.config.globalProperties.$eventHub = eventHub;
 app.mount("#app");
-
-// Installed, the app is an "Open with…" target for logs (file_handlers in vite.config.js). After
-// mounting, so that the file manager is there to take the file.
-if ("launchQueue" in globalThis) {
-    globalThis.launchQueue.setConsumer(async ({ files }) => {
-        if (files?.length) {
-            eventHub.$emit("open-log-file", await files[0].getFile());
-        }
-    });
-}

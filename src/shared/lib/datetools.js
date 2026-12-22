@@ -90,13 +90,11 @@ function leapSecondsGPS(unixSeconds) {
     return taiMinusUtcAt(unixSeconds) - GPS_MINUS_TAI;
 }
 
-// Call once at startup. Tries a same-origin copy first, then IANA
-// (best effort — CORS may block it), then silently keeps the fallback.
+// Call once at startup. Reads the copy next to the page, else silently keeps the fallback.
 export async function initLeapSeconds() {
     const candidates = [
-        // public/, next to the page: the app may be served from a sub-path (GitHub Pages)
+        // public/, next to the page: the app may be served from a sub-path
         new URL("leap-seconds.list", document.baseURI),
-        "https://data.iana.org/time-zones/data/leap-seconds.list", // best effort
     ];
 
     for (const url of candidates) {

@@ -69,27 +69,6 @@
                                 />
                             </td>
                         </tr>
-                        <tr v-if="!GpsPosition">
-                            <td></td>
-                            <td>
-                                <button
-                                    :disabled="fetchingLocation"
-                                    @click="getLocationFromIp()"
-                                >
-                                    {{
-                                        fetchingLocation
-                                            ? "Locating..."
-                                            : "Get from IP"
-                                    }}
-                                </button>
-                            </td>
-                        </tr>
-                        <tr v-if="!GpsPosition && locationError">
-                            <td></td>
-                            <td style="color: var(--danger)">
-                                {{ locationError }}
-                            </td>
-                        </tr>
                         <tr v-if="!positionValid">
                             <td></td>
                             <td class="hint">
@@ -457,8 +436,6 @@ export default {
             fitnesses: {},
             userLat: 0,
             userLon: 0,
-            fetchingLocation: false,
-            locationError: null,
             diffCompassA: 0,
             diffCompassB: 1,
         };
@@ -854,35 +831,6 @@ export default {
         },
         init() {
             this.loadRequiredData();
-        },
-        async getLocationFromIp() {
-            // fetch approximate coordinates from a geo-IP service when the log
-            // has no position. Used to estimate the earth's magnetic field.
-            this.fetchingLocation = true;
-            this.locationError = null;
-            const sources = ["https://ipapi.co/json/", "https://ipwho.is/"];
-            for (const url of sources) {
-                try {
-                    const response = await fetch(url);
-                    if (!response.ok) {
-                        continue;
-                    }
-                    const data = await response.json();
-                    // both services expose latitude/longitude as numbers
-                    const lat = Number(data.latitude);
-                    const lon = Number(data.longitude);
-                    if (Number.isFinite(lat) && Number.isFinite(lon)) {
-                        this.userLat = lat;
-                        this.userLon = lon;
-                        this.fetchingLocation = false;
-                        return;
-                    }
-                } catch (error) {
-                    console.log("geo-ip lookup failed for", url, error);
-                }
-            }
-            this.locationError = "Could not determine location from IP";
-            this.fetchingLocation = false;
         },
         loadedMessages() {
             return Object.keys(this.state.messages);

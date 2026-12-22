@@ -2,15 +2,19 @@
     <aside class="nav-side-menu glass">
         <!-- HEADER -->
         <header class="brand">
-            <a class="brand-home" href="./" title="UAV Log Viewer">
+            <a
+                class="brand-home"
+                href="./"
+                title="DHH Log Viewer, based on UAV Log Viewer by Willian Galvani and contributors (GPL-3.0)"
+            >
                 <img
                     class="logo"
-                    src="@/assets/images/titan-dynamics-logo.png"
-                    alt="Titan Dynamics"
-                    width="122"
+                    src="@/assets/images/dhh-logo.png"
+                    alt="DHH"
+                    width="140"
                     height="22"
                 />
-                <h1 class="title">UAV Log Viewer</h1>
+                <h1 class="title">DHH Log Viewer</h1>
             </a>
             <span v-if="state.file && state.logType" class="log-badge">{{
                 state.logType

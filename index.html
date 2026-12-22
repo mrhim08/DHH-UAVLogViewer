@@ -6,39 +6,29 @@
             name="viewport"
             content="width=device-width, initial-scale=1, viewport-fit=cover"
         />
-        <title>UAV Log Viewer — ArduPilot .bin, .tlog and DJI logs</title>
+        <title>DHH Log Viewer — ArduPilot .bin, .tlog and DJI logs</title>
         <meta
             name="description"
-            content="Installable viewer for drone logs: open ArduPilot DataFlash .bin, MAVLink .tlog and DJI logs right in your browser, plot any field and replay the flight in 3D. Nothing is uploaded."
+            content="Offline viewer for drone logs: open ArduPilot DataFlash .bin, MAVLink .tlog and DJI logs right in your browser, plot any field and replay the flight in 3D. Nothing is uploaded."
         />
-        <meta name="theme-color" content="#121314" />
+        <meta name="theme-color" content="#14181d" />
         <meta name="color-scheme" content="dark" />
         <link rel="icon" href="/favicon.ico" sizes="48x48" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
-        <meta property="og:title" content="UAV Log Viewer" />
+        <meta property="og:title" content="DHH Log Viewer" />
         <meta
             property="og:description"
             content="Plot and replay ArduPilot .bin, MAVLink .tlog and DJI logs in your browser, in 3D. Nothing is uploaded."
         />
-        <!-- Google tag (gtag.js): one loader, one config call per property -->
-        <script
-            async
-            src="https://www.googletagmanager.com/gtag/js?id=G-CVQXD7KT3F"
-        ></script>
-        <script>
-            globalThis.dataLayer = globalThis.dataLayer || [];
-            function gtag() {
-                // gtag.js reads the arguments object itself; an array does not work
-                globalThis.dataLayer.push(arguments);
-            }
-            gtag("js", new Date());
-            gtag("config", "G-CVQXD7KT3F");
-            gtag("config", "G-YTKXG38B06");
-        </script>
+        <!-- no outside host: the app and the local log host are the only sources -->
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' https://logs.titanplanner.example blob: data:; object-src 'none'; base-uri 'self'; form-action 'none'"
+        />
     </head>
     <!-- inline, so the page is dark before any stylesheet loads -->
-    <body style="background-color: #121314; height: 100%">
+    <body style="background-color: #14181d; height: 100%">
         <div id="app"></div>
         <script type="module" src="/src/app/main.js"></script>
     </body>

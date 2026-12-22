@@ -1,42 +1,24 @@
-# UAV Log Viewer
+# DHH Log Viewer
+
+DHH Log Viewer, based on UAV Log Viewer by Willian Galvani and contributors, via
+Titan Dynamics' fork; offline build, no outside connections. `npm run package` builds
+`viewer.zip` (with its `.sha256`) for DHHPlanner. It stays under the original GNU GPLv3
+license (see [`LICENSE`](LICENSE)); how it differs from Titan's is in [`DHH_AGENTS.md`](DHH_AGENTS.md).
 
 A browser-based log viewer for MAVLink telemetry (`.tlog`) and dataflash (`.bin`)
-logs. This fork, in a dark redesign: <https://titan-dynamics.github.io/UAVLogViewer/>
-(deployed from `main` by `.github/workflows/deploy.yml`). The original:
-[plot.ardupilot.org](http://plot.ardupilot.org).
-
-![A flight log open in UAV Log Viewer: plots of airspeed and power over the 3D view of the flight](docs/images/preview.webp)
+logs. The original: [plot.ardupilot.org](http://plot.ardupilot.org).
 
 ## Contents
 
-- [Quick start](#quick-start)
-- [Install as an app](#install-as-an-app)
 - [Local development](#local-development)
 - [Container development](#container-development)
 - [Production builds](#production-builds)
 - [Offline use with 3D terrain](#offline-use-with-3d-terrain)
 - [Contributor docs](#contributor-docs)
 
-## Quick start
-
-Prebuilt production image — no Cesium ion token needed. Uses self-hosted terrain
-and keyless imagery.
-
-```bash
-docker run -p 8080:8080 -d ghcr.io/ardupilot/uavlogviewer:latest
-```
-
-Then open <http://localhost:8080>.
-
-## Install as an app
-
-UAV Log Viewer is a PWA: open it in Chrome or Edge and use **Install** in the address bar. The
-installed app works offline and opens `.bin` and `.tlog` files from your file manager
-(**Open with…**). Each log opens in its own window.
-
 ## Local development
 
-Requires Node.js 24 or newer. First time only:
+Requires Node.js 22.12 or newer (`viewer.zip` is built with Node 22.24.0). First time only:
 
 ```bash
 git submodule update --init --recursive
@@ -232,8 +214,7 @@ docker build --build-arg USER_UID=$(id -u) --build-arg USER_GID=$(id -g) -t uavl
 Without internet, the viewer still parses and plots logs, and the 3D view uses
 Cesium's bundled low-resolution world imagery. For real terrain under the
 flights, mount a terrain tileset into the container at
-`/usr/src/app/dist/quantized`; it is then served at `/quantized/` like on
-plot.ardupilot.org. Flights outside the tileset's area are placed with their
+`/usr/src/app/dist/quantized`; it is then served at `/quantized/`. Flights outside the tileset's area are placed with their
 takeoff on the visible ground (adjustable in the 3D settings).
 
 ```bash

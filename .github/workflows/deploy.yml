@@ -1,9 +1,7 @@
 name: Deploy to GitHub Pages
 
-# https://titan-dynamics.github.io/UAVLogViewer/, from every push to main
+# Disabled in DHH Log Viewer: nothing is published to the outside; run it by hand only
 on:
-    push:
-        branches: [main]
     workflow_dispatch:
 
 permissions:

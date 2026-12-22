@@ -16,10 +16,5 @@ export default createRouter({
             name: "Plot",
             component: PlotlyPopup,
         },
-        {
-            path: "/v/:id",
-            name: "View",
-            component: Layout,
-        },
     ],
 });

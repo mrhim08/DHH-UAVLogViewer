@@ -1,44 +1,41 @@
-/* The app's dark theme: TitanPlanner's "Titan Dynamics" theme (TitanDynamics.mpsystheme), warm
-   greys with orange buttons. The names after the values are that file's. Components read these
-   variables; the rules below are the shared controls (docs/ui-standard.md). Imported after
-   Bootstrap, so it wins. */
+/* The app's dark theme: DHHPlanner's colors, a dark blue-gray with blue buttons and a cyan
+   accent. Components read these variables; the rules below are the shared controls
+   (docs/ui-standard.md). Imported after Bootstrap, so it wins. */
 
 :root {
-    --bg: #121314;
-    --bg-a: #1a1b1c;
-    --bg-b: #0c0c0d;
-    --glass: rgb(30 31 32 / 90%); /* BGColor #1e1f20 */
-    --glass-strong: rgb(30 31 32 / 97%);
+    --bg: #14181d;
+    --bg-a: #1a2027;
+    --bg-b: #0e1115;
+    --glass: rgb(26 32 39 / 90%);
+    --glass-strong: rgb(26 32 39 / 97%);
     --line: rgb(255 255 255 / 10%);
     --line-2: rgb(255 255 255 / 20%);
-    --fill: #38393a; /* ControlBGColor */
-    --fill-hover: #4b4c4d;
-    --well: #434445; /* BGColorTextBox */
-    --plot-pane: #373738; /* ZedGraphPaneFill */
-    --text: #fff; /* TextColor */
-    --muted: #c4c3c2;
-    --dim: #a09f9e;
-    --accent: #ff911b; /* ButBG */
-    --accent-rgb: 255 145 27;
-    --accent-2: #e47516; /* ProgressBarColorTop */
-    --accent-3: #ffb868; /* ButBGBot */
-    --accent-dark: #834514; /* BannerColor1 */
-    --accent-ink: #522507; /* ButtonTextColor */
+    --fill: #232a32; /* control background */
+    --fill-hover: #2f3944;
+    --well: #2b343e;
+    --plot-pane: #232a32;
+    --text: #fff;
+    --muted: #c3cad2;
+    --dim: #9aa4af;
+    --accent: #1e88e5;
+    --accent-rgb: 30 136 229;
+    --accent-2: #0f5ca7; /* the dark button blue */
+    --accent-3: #00b8ff; /* outline and highlight */
+    --accent-dark: #08365f; /* banner */
+    --accent-ink: #fff; /* text on buttons */
     --danger: #ff7a6e;
     --danger-rgb: 255 122 110;
 
-    /* buttons: ButBG to ButBGBot, under ColorMouseOver or ColorMouseDown */
-    --btn: linear-gradient(#ff911b, #ffb868);
+    /* buttons: the accent to the dark button blue, under a cyan or a dark wash on hover and press */
+    --btn: linear-gradient(#1e88e5, #0f5ca7);
     --btn-hover:
-        linear-gradient(rgb(228 117 22 / 29%), rgb(228 117 22 / 29%)),
-        var(--btn);
+        linear-gradient(rgb(0 184 255 / 22%), rgb(0 184 255 / 22%)), var(--btn);
     --btn-active:
-        linear-gradient(rgb(195 101 22 / 29%), rgb(195 101 22 / 29%)),
-        var(--btn);
+        linear-gradient(rgb(8 54 95 / 35%), rgb(8 54 95 / 35%)), var(--btn);
 
-    /* BannerColor1 to BannerColor2 */
-    --banner: linear-gradient(120deg, #834514, #ff911b);
-    --scroll: #5f6061;
+    /* banner blue to the accent */
+    --banner: linear-gradient(120deg, #08365f, #1e88e5);
+    --scroll: #3a4651;
     --radius: 14px;
     --radius-ctl: 10px;
     --gap: 12px;
@@ -294,7 +291,7 @@ kbd {
     color: var(--text);
 }
 
-/* sliders: an orange fill up to the thumb (--p, set by the component) */
+/* sliders: an accent fill up to the thumb (--p, set by the component) */
 input[type="range"].ui-range {
     appearance: none;
     width: 100%;
@@ -546,7 +543,7 @@ input[type="range"].ui-range:active::-webkit-slider-thumb {
 /* ------------------------------------------------------------------ plots (Plotly.vue) */
 
 /* Plotly paints the chosen and the hovered event button #f4faff, which is white on the dark
-   plots: an orange tint instead */
+   plots: an accent tint instead */
 .updatemenu-item-rect[style*="rgb(244, 250, 255)"] {
     fill: rgb(var(--accent-rgb) / 30%) !important;
 }

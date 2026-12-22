@@ -63,8 +63,6 @@
 <script>
 import {
     Color,
-    ProviderViewModel,
-    UrlTemplateImageryProvider,
     Viewer,
     CesiumTerrainProvider,
     EllipsoidTerrainProvider,
@@ -108,9 +106,6 @@ import {
     ShaderSource,
     ImageMaterialProperty,
     CallbackProperty,
-    BingMapsImageryProvider,
-    DiscardEmptyTileImagePolicy,
-    WebMercatorTilingScheme,
 } from "cesium";
 
 import { DateTime } from "luxon";
@@ -122,10 +117,6 @@ import { DjiDataExtractor } from "@/features/loader/extractors/djiDataExtractor"
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import CesiumSettingsPanel from "./CesiumSettingsPanel.vue";
 import homeIcon from "@/assets/images/home2.png";
-import maptilerIcon from "@/assets/images/maptiler.png";
-import statkartIcon from "@/assets/images/statkart.jpg";
-import eniroIcon from "@/assets/images/eniro.png";
-import openseamapIcon from "@/assets/images/openseamap.png";
 import submarineModel from "@/assets/models/bluerovsimple.glb";
 import quadPlusModel from "@/assets/models/quadp.glb";
 import quadXModel from "@/assets/models/quadx.glb";
@@ -153,21 +144,13 @@ import {
     isPointInPolygon,
 } from "@/features/scene/lib/boundingPolygon.js";
 
-// Self-hosted terrain + non-ion imagery: no Cesium ion token required. The default imagery is
-// Google's satellite tiles (googleProvider); Esri World Imagery is keyless too.
-const ESRI_WORLD_IMAGERY_URL =
-    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
-const ESRI_CREDIT = "Imagery © Esri, Maxar, Earthstar Geographics";
-// Self-hosted ArduPilot SRTM quantized-mesh terrain (scripts/terrain), always from the app's own
-// origin: plot.ardupilot.org serves its tileset there, the dev server proxies to it, and a Docker
-// container serves a mounted one (works offline). Never plot.ardupilot.org directly: deployed
-// there it is the same server, and anywhere else it would make production serve every copy.
-const TERRAIN_URL = "/quantized/";
+// No ion and no remote imagery: the globe is the low-resolution imagery bundled with Cesium
+// (createViewer). Terrain: an ArduPilot SRTM quantized-mesh tileset (scripts/terrain), only from
+// the app's own origin, and only if one is served there; without it the globe is the ellipsoid.
+const TERRAIN_URL = "quantized/";
 // Terrain detail level that counts as real terrain data at a location (level 10 tiles are
 // ~20 km wide). Regional tilesets only have coarse levels outside their area.
 const MIN_TERRAIN_LEVEL = 10;
-const MAPTILER_SATELLITE_URL =
-    "https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=o3JREHNnXex8WSPPm2BU";
 
 // Where the camera follows the vehicle from: 5 m east of it and 3 m up, looking at it. The model
 // entity's viewFrom (Cesium's offset when tracking it), and the same place as a heading, pitch and
@@ -178,57 +161,6 @@ const FOLLOW_OFFSET = new HeadingPitchRange(
     -Math.atan2(FOLLOW_VIEW_FROM.z, FOLLOW_VIEW_FROM.x),
     Cartesian3.magnitude(FOLLOW_VIEW_FROM),
 );
-
-// Google's and Bing's keyless tile servers, the ones Mission Planner and QGroundControl use. They
-// are not the official APIs (those need keys): Google and Microsoft may change or block them.
-const TILE_SUBDOMAINS = ["0", "1", "2", "3"];
-// a thumbnail for the map picker, from the ones Cesium ships (dist/Widgets)
-const pickerIcon = (name) =>
-    buildModuleUrl(`Widgets/Images/ImageryProviders/${name}.png`);
-
-// layer: s satellite, y satellite with labels, m road map
-function googleProvider(name, layer, icon, tooltip) {
-    return new ProviderViewModel({
-        name,
-        iconUrl: pickerIcon(icon),
-        tooltip,
-        creationFunction: () =>
-            new UrlTemplateImageryProvider({
-                url: `https://mt{s}.google.com/vt/lyrs=${layer}&x={x}&y={y}&z={z}`,
-                subdomains: TILE_SUBDOMAINS,
-                // deeper tiles don't exist in most places (404: Cesium upsamples the last level)
-                maximumLevel: 20,
-                credit: "Imagery © Google",
-            }),
-    });
-}
-
-// kind: a aerial, h aerial with labels, r roads. Bing numbers its tiles by quadkey, from a 2 × 2
-// first level as Cesium's own Bing provider does. n=z: an empty answer where there is no tile,
-// which Cesium discards (Bing's "no imagery" picture otherwise).
-function bingProvider(name, kind, extension, icon, tooltip) {
-    return new ProviderViewModel({
-        name,
-        iconUrl: pickerIcon(icon),
-        tooltip,
-        creationFunction: () =>
-            new UrlTemplateImageryProvider({
-                url: `https://ecn.t{s}.tiles.virtualearth.net/tiles/${kind}{quadkey}.${extension}?g=1&n=z`,
-                subdomains: TILE_SUBDOMAINS,
-                tilingScheme: new WebMercatorTilingScheme({
-                    numberOfLevelZeroTilesX: 2,
-                    numberOfLevelZeroTilesY: 2,
-                }),
-                maximumLevel: 18,
-                customTags: {
-                    quadkey: (provider, x, y, level) =>
-                        BingMapsImageryProvider.tileXYToQuadKey(x, y, level),
-                },
-                tileDiscardPolicy: new DiscardEmptyTileImagePolicy(),
-                credit: "Imagery © Microsoft Bing",
-            }),
-    });
-}
 
 const colorCoderMode = new ColorCoderMode(store);
 const colorCoderRange = new ColorCoderRange(store);
@@ -577,7 +509,6 @@ export default {
         this.viewer = null;
     },
     mounted() {
-        // create eniro, statkart, and openseamap providers
         this.asyncSetup();
     },
     methods: {
@@ -616,7 +547,7 @@ export default {
         async asyncSetup() {
             try {
                 if (this.viewer == null) {
-                    this.viewer = this.createViewer(this.state.isOnline);
+                    this.viewer = this.createViewer();
                     if (this.state.vehicle !== "boat") {
                         const terrainProvider =
                             await this.loadTerrainProvider();
@@ -795,33 +726,7 @@ export default {
             await this.waitForMessages(newCoder.requiredMessages);
             this.colorCoder = keepRaw(newCoder);
         },
-        createViewer(online) {
-            if (online) {
-                console.log("creating online viewer");
-                const imageryProviders = this.createAdditionalProviders();
-                return new Viewer("cesiumContainer", {
-                    homeButton: false,
-                    geocoder: false,
-                    // the toolbar's buttons are in addToolbarButtons
-                    sceneModePicker: false,
-                    navigationHelpButton: false,
-                    fullscreenButton: false,
-                    timeline: true,
-                    animation: true,
-                    requestRenderMode: true,
-                    shouldAnimate: false,
-                    scene3DOnly: false,
-                    selectionIndicator: false,
-                    shadows: true,
-                    // No ion: custom keyless imagery list, and an empty terrain list so
-                    // the base layer picker can't fall back to ion's Cesium World Terrain.
-                    imageryProviderViewModels: imageryProviders,
-                    selectedImageryProviderViewModel: this.googleProvider,
-                    terrainProviderViewModels: [],
-                    orderIndependentTranslucency: false,
-                    useBrowserRecommendedResolution: false,
-                });
-            }
+        createViewer() {
             console.log("creating offline viewer");
             return new Viewer("cesiumContainer", {
                 homeButton: false,
@@ -848,126 +753,6 @@ export default {
             });
         },
 
-        createAdditionalProviders() {
-            // Base layer picker options. All keyless / non-ion. Google satellite is the default
-            // (this.googleProvider); Bing, Esri, StatKart, MapTiler, Eniro and OpenSeaMap follow.
-            this.googleProvider = googleProvider(
-                "Google Satellite",
-                "s",
-                "googleSatellite",
-                "Google satellite imagery",
-            );
-            return [
-                this.googleProvider,
-                googleProvider(
-                    "Google Hybrid",
-                    "y",
-                    "googleSatelliteLabels",
-                    "Google satellite imagery with roads and place names",
-                ),
-                googleProvider(
-                    "Google Maps",
-                    "m",
-                    "googleRoadmap",
-                    "Google road map",
-                ),
-                bingProvider(
-                    "Bing Aerial",
-                    "a",
-                    "jpeg",
-                    "bingAerial",
-                    "Bing aerial imagery",
-                ),
-                bingProvider(
-                    "Bing Hybrid",
-                    "h",
-                    "jpeg",
-                    "bingAerialLabels",
-                    "Bing aerial imagery with roads and place names",
-                ),
-                bingProvider(
-                    "Bing Maps",
-                    "r",
-                    "png",
-                    "bingRoads",
-                    "Bing road map",
-                ),
-                new ProviderViewModel({
-                    name: "Esri Satellite",
-                    iconUrl: pickerIcon("ArcGisMapServiceWorldImagery"),
-                    tooltip: "Esri World Imagery (satellite)",
-                    creationFunction: function () {
-                        return new UrlTemplateImageryProvider({
-                            url: ESRI_WORLD_IMAGERY_URL,
-                            // Esri World Imagery has near-global coverage to z18; z19+ is spotty
-                            // (returns "Map data not yet available" tiles in rural areas). Cap at 18
-                            // so Cesium upsamples instead of showing those placeholders.
-                            maximumLevel: 18,
-                            credit: ESRI_CREDIT,
-                        });
-                    },
-                }),
-                new ProviderViewModel({
-                    name: "StatKart",
-                    iconUrl: statkartIcon,
-                    tooltip:
-                        "Kartverket topographic map \nhttps://www.kartverket.no/",
-                    creationFunction: function () {
-                        return new UrlTemplateImageryProvider({
-                            // opencache.statkart.no was shut down; this is Kartverket's replacement
-                            url: "https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png",
-                            credit: "Map tiles by Kartverket.",
-                        });
-                    },
-                }),
-                new ProviderViewModel({
-                    name: "MapTiler",
-                    iconUrl: maptilerIcon,
-                    tooltip: "Maptiler satellite imagery http://maptiler.com/",
-                    creationFunction: function () {
-                        return new UrlTemplateImageryProvider({
-                            url: MAPTILER_SATELLITE_URL,
-                            minimumLevel: 0,
-                            maximumLevel: 20,
-                            credit: "https://www.maptiler.com/copyright",
-                        });
-                    },
-                }),
-                new ProviderViewModel({
-                    name: "Eniro",
-                    iconUrl: eniroIcon,
-                    tooltip: "Eniro aerial imagery \nhttp://map.eniro.com/",
-                    creationFunction: function () {
-                        return new UrlTemplateImageryProvider({
-                            url: "/eniro/{z}/{x}/{reverseY}.png",
-                            credit: "Map tiles by Eniro.",
-                        });
-                    },
-                }),
-                new ProviderViewModel({
-                    name: "OpenSeaMap",
-                    iconUrl: openseamapIcon,
-                    tooltip:
-                        "OpenSeaMap Nautical Maps \nhttp://openseamap.org/",
-                    parameters: {
-                        transparent: "true",
-                        format: "image/png",
-                    },
-                    creationFunction: function () {
-                        return [
-                            new UrlTemplateImageryProvider({
-                                url: "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png",
-                                credit: "Map tiles by OpenStreetMap.",
-                            }),
-                            new UrlTemplateImageryProvider({
-                                url: "https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",
-                                credit: "Map tiles by OpenSeaMap.",
-                            }),
-                        ];
-                    },
-                }),
-            ];
-        },
         // Resolve once the globe has no tiles left to load (or after timeoutMs, so a slow
         // or failing tile server never blocks the UI). Never rejects.
         waitForCesiumReady(timeoutMs = 10000) {

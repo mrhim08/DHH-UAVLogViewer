@@ -29,17 +29,6 @@
         >
             <i class="fa-solid fa-play"></i> Open the sample log
         </button>
-        <button v-if="url" type="button" class="ui-btn block" @click="share">
-            <i class="fa-solid fa-share-nodes"></i>
-            {{ shared ? "Copied to clipboard!" : "Share link" }}
-        </button>
-        <a
-            v-if="url"
-            :href="'/uploaded/' + url"
-            class="ui-btn block"
-            target="_blank"
-            ><i class="fa-solid fa-download"></i> Download</a
-        >
         <VProgress
             v-if="uploadpercentage > -1"
             :complete="transferMessage"
@@ -59,6 +48,7 @@ import sampleLog from "@/assets/samples/vtol.tlog";
 import { toRaw } from "vue";
 import { keepRaw, store, resetLogState } from "@/shared/stores/index.js";
 import { downloadObjectUrl } from "@/shared/lib/download.js";
+import { isAllowedLogUrl } from "@/shared/lib/allowedSource.js";
 
 // webpack 5 and Vite both bundle a worker created this way
 const worker = new Worker(
@@ -85,14 +75,6 @@ function forwardWorkerRequests(eventHub) {
         return;
     }
     workerRequestsForwarded = true;
-    // logs sent by an embedding page
-    window.addEventListener("message", (event) => {
-        if (event.data.type === "arrayBuffer") {
-            // embedding pages send DataFlash logs; the previous log may have been a tlog
-            store.logType = "bin";
-            parseLog(event.data.data, { isTlog: false, isDji: false });
-        }
-    });
     eventHub.$on("loadType", (type) => {
         worker.postMessage({ action: "loadType", type });
     });
@@ -114,17 +96,14 @@ export default {
         return {
             uploadpercentage: -1,
             sampleLoaded: false,
-            shared: false,
-            url: null,
             transferMessage: "",
             state: store,
             file: null,
-            uploadStarted: false,
         };
     },
     created() {
         forwardWorkerRequests(this.$eventHub);
-        // a file dropped anywhere on the page (LogDrop.vue) or opened with the installed app
+        // a file dropped anywhere on the page (LogDrop.vue)
         this.$eventHub.$on("open-log-file", this.process);
     },
     beforeUnmount() {
@@ -153,6 +132,8 @@ export default {
             } else if (event.data.files) {
                 this.state.files = keepRaw(event.data.files);
                 this.$eventHub.$emit("messages");
+            } else if (event.data.error) {
+                this.state.processStatus = event.data.error;
             } else if (event.data.url) {
                 this.downloadFileFromURL(event.data.url);
             }
@@ -160,7 +141,13 @@ export default {
         const url = document.location.search.split("?file=")[1];
         if (url && !urlFileLoaded) {
             urlFileLoaded = true;
-            this.onLoadSample(decodeURIComponent(url));
+            const source = decodeURIComponent(url);
+            // only the page's own origin and the log host; anything else is refused
+            if (isAllowedLogUrl(source, window.location.origin)) {
+                this.onLoadSample(source);
+            } else {
+                console.warn("refusing to load a log from", source);
+            }
         }
     },
     methods: {
@@ -269,37 +256,6 @@ export default {
                 isDji: file.name.endsWith("txt"),
             });
         },
-        uploadFile() {
-            this.uploadStarted = true;
-            this.transferMessage = "Upload Done!";
-            this.uploadpercentage = 0;
-            const formData = new FormData();
-            formData.append("file", this.file);
-
-            const request = new XMLHttpRequest();
-            request.onload = () => {
-                if (request.status >= 200 && request.status < 400) {
-                    this.uploadpercentage = 100;
-                    this.url = request.responseText;
-                } else {
-                    alert("error! " + request.status);
-                    this.uploadpercentage = 100;
-                    this.transferMessage = "Error Uploading";
-                    console.log(request);
-                }
-            };
-            request.upload.addEventListener(
-                "progress",
-                (e) => {
-                    if (e.lengthComputable) {
-                        this.uploadpercentage = (100 * e.loaded) / e.total;
-                    }
-                },
-                false,
-            );
-            request.open("POST", "/upload");
-            request.send(formData);
-        },
         fixData(message) {
             if (message.name === "GLOBAL_POSITION_INT") {
                 message.lat = message.lat / 10000000;
@@ -310,15 +266,6 @@ export default {
         },
         browse() {
             document.getElementById("choosefile").click();
-        },
-        share() {
-            const el = document.createElement("textarea");
-            el.value = globalThis.location.host + "/#/v/" + this.url;
-            document.body.appendChild(el);
-            el.select();
-            document.execCommand("copy");
-            el.remove();
-            this.shared = true;
         },
         downloadFileFromURL(url) {
             downloadObjectUrl(

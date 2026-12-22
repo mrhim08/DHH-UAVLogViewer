@@ -97,7 +97,6 @@
 </template>
 
 <script>
-import isOnline from "is-online";
 import Plotly from "@/features/plot/components/Plotly.vue";
 import CesiumViewer from "@/features/scene/components/CesiumViewer.vue";
 import Sidebar from "@/features/sidebar/components/Sidebar.vue";
@@ -177,9 +176,6 @@ export default {
         this.state.timeAttitude = [];
         this.state.timeAttitudeQ = [];
         this.state.currentTrajectory = [];
-        isOnline().then((a) => {
-            this.state.isOnline = a;
-        });
     },
     beforeUnmount() {
         this.$eventHub.$off("messagesDoneLoading", this.extractFlightData);

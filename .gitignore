@@ -86,3 +86,6 @@ __pycache__/
 
 # vscode
 .vscode/
+
+# the packaged viewer (npm run package)
+viewer.zip*

@@ -122,7 +122,7 @@ const plotOptions = {
     modebar: {
         bgcolor: "rgba(0, 0, 0, 0)",
         color: DARK.muted,
-        activecolor: "#ff911b",
+        activecolor: "#1e88e5",
     },
     // autosize: true,
     margin: { t: 20, l: 0, b: 30, r: 10 },
@@ -375,6 +375,9 @@ export default {
                         "_blank",
                         "toolbar=no,scrollbars=yes,resizable=yes,top=500,left=500,width=800,height=400,allow-scripts",
                     );
+                    if (!newWindow) {
+                        return; // blocked pop-up
+                    }
                     const externalPlotInterval = setInterval(() => {
                         try {
                             console.log(newWindow);

@@ -1,0 +1,97 @@
+# DHH_AGENTS.md
+
+Instructions for coding agents (Claude Code, Codex, ...) working on **DHH Log Viewer**, DHH RC Lab's fork of
+Titan Dynamics' UAV Log Viewer (chain: Willian Galvani's UAV Log Viewer -> Titan -> DHH). Read `CLAUDE.md` first for
+the code (Vue 3, Vite, Cesium, Plotly, the parsers). This file is DHH-owned: Titan never touches it.
+
+The fork exists to be packed into `viewer.zip` and run inside DHHPlanner (and DHHPlanner-Autotune) with no connection
+to the internet. The original credits and the GPLv3 license (`LICENSE`) stay.
+
+## What differs from Titan's
+
+- **No outside connection.** No analytics, no IP lookup, no remote imagery or tiles, no CDN or font host, no service
+  worker. The 3D globe uses the imagery Cesium ships; terrain comes only from `quantized/` on the page's own origin
+  (not in the zip, so the globe is flat).
+- **Not a PWA.** No manifest, `file_handlers` or service worker.
+- **Log sources.** A file picked, dropped, or `?file=<url>` for the page's own origin or one file under
+  `https://logs.titanplanner.example/` (`src/shared/lib/allowedSource.js`). No `?file=sample`, no `postMessage` loader.
+- **CSP in `index.html`.** `connect-src` is `'self'`, that log host, `blob:` and `data:`. `src/shared/lib/allowedSource.js`
+  and the CSP carry the same list: change both or neither.
+- **Packaging.** `npm run package` builds, runs `scripts/check-dist.mjs`, and writes `viewer.zip` and `viewer.zip.sha256`
+  with `scripts/package-viewer.mjs`. `scripts/check-reproducible.mjs` builds twice and compares every file.
+- **Workflows.** The deploy workflows do not run on push (hand start only); nothing is published.
+- **Branding.** DHH name and logo; Titan's logo and the map-provider logos are gone.
+
+## Rules (do not weaken)
+
+- Nothing in the page may open a connection to another host: no `fetch`, XHR, image, script, font, `WebSocket`,
+  `EventSource`, `sendBeacon`, `RTCPeerConnection`, `SharedWorker`, `<link rel=preconnect>` or `dns-prefetch`.
+- `scripts/check-dist.mjs` is the net under that rule: it fails on forbidden strings (analytics, IP lookup and tile
+  hosts, `serviceWorker.register`, `workbox`) and on channels like those above. Never add to its allowed lists to get a
+  build through; find the code that brought the string.
+- Do not add a dependency, or raise one, without reading its code path for network use. After a lockfile change read the
+  whole `package-lock.json` diff: the hashes pinned in DHHPlanner do not detect a malicious package that is already in
+  the lockfile.
+- Tests: `test/unit/specs/noExternalConnections.spec.js`, `checkDist.spec.js`, `allowedSource.spec.js`,
+  `embeddedHardening.spec.js`, `packageViewer.spec.js`, `cesiumBase.spec.js` guard these rules. Do not edit one to make it pass.
+
+## Commands (Node 22.24.0 through npx, as CI and DHHPlanner build)
+
+The zip's bytes depend on the Node (zlib) version and the operating system, so the package is made with Node 22.24.0 on
+Windows. Run from the repository's folder in PowerShell:
+
+```powershell
+git submodule update --init --recursive
+npx -y -p node@22.24.0 -p npm@10 -c "npm ci --ignore-scripts"
+npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 222 passed, 2 skipped
+npx -y -p node@22.24.0 -p npm@10 -c "npm run lint"
+npx -y -p node@22.24.0 -p npm@10 -c "npm run package"                 # viewer.zip, viewer.zip.sha256
+npx -y -p node@22.24.0 -p npm@10 -c "node scripts/check-reproducible.mjs"   # "0 different"
+```
+
+`npm run lint:all` adds the CSS, Markdown and Prettier checks.
+
+## Merging titan/main
+
+```powershell
+git status --short                       # clean first
+git fetch titan                          # titan = Titan-Dynamics/UAVLogViewer
+git merge --no-edit titan/main
+git submodule update --init --recursive
+git diff ORIG_HEAD HEAD -- package.json package-lock.json   # read all of it
+```
+
+Then run the commands above, from `npm ci` to `check-reproducible`. Conflict rule: **no outside connection and DHH
+identity win; take Titan's fixes and features otherwise.** Hot spots: `index.html` (the CSP), `vite.config.js`,
+`SideBarFileManager.vue`, `CesiumViewer.vue`, `App.vue`, `package.json`. If Titan adds a feature that talks to a
+server, take the feature out, not the check. Commit, and ask the owner before `git push origin main`. DHHPlanner pins a
+commit that is on `main` of this fork, so push before anyone pins it.
+
+## Handing the build to DHHPlanner and DHHPlanner-Autotune
+
+The product of this repository is two files, `viewer.zip` and `viewer.zip.sha256` (one line: the SHA-256 of the zip,
+two spaces, `viewer.zip`). Both are git-ignored.
+
+- **DHHPlanner:** do not copy by hand. Push the commit to `main` of this fork, then in the DHHPlanner repository run
+  `LogViewer\build-viewer.ps1 -Source <this clone> -UpdatePin`. It needs a clean tree here, builds that commit, and
+  writes `sha=` and `zipsha256=` into `LogViewer\UPSTREAM`. CI builds the zip again and refuses one that does not hash to `zipsha256=`.
+- **DHHPlanner-Autotune:** give it the same two files; it must verify the zip against the `.sha256` before it unpacks.
+  Not checked from this repository (its code is elsewhere).
+
+Whoever embeds the viewer in another app must set the same browser rules, or the viewer's guarantee does not hold:
+
+- The browser starts with `--host-resolver-rules="MAP * ~NOTFOUND" --webrtc-ip-handling-policy=disable_non_proxied_udp`
+  (no DNS, no WebRTC UDP), in a user data folder of its own. Not `--force-webrtc-...`: it does nothing. In WebView2 the
+  variable `WEBVIEW2_USER_DATA_FOLDER`, if set, wins over the creation properties and must be unset while the browser
+  is created.
+- The page is served from files on a name of the embedder's choice over https; the log, one file, at
+  `https://logs.titanplanner.example/<file name>`, from a folder that holds only that log.
+- The window may reach only those two hosts, open no new window and follow no link to another site.
+- Measured in DHHPlanner on WebView2 159 with those rules: 0 DNS lookups, 0 TCP connections, 0 UDP bytes to the outside.
+  Without the arguments the browser sends about 20 kB per start to `edge.microsoft.com` and `config.edge.skype.com`.
+
+## Known limits
+
+- Encrypted DJI logs cannot be read (a key server would be needed).
+- No satellite imagery, and no terrain unless a tileset is served from the page's own origin.
+- A graph in a window of its own, and links to other sites, do not work.

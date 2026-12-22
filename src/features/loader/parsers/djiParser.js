@@ -225,11 +225,16 @@ class DjiParser {
 
     async processData(data) {
         const parser = new DJILog(new Uint8Array(data));
-        const keychains = await parser.fetchKeychains(
-            "f05e96fa44f3f36eb9962948bac0f77",
-            "//proxy.galvanicloop.com/https://dev.dji.com/openapi/v1/flight-records/keychains",
-        );
-        const frames = parser.frames(keychains);
+        // logs of version 13 and later are encrypted; the keys come from an online service,
+        // which this offline build never calls
+        const { keychainsArray } = parser.keychainsRequest();
+        if (keychainsArray.some((feature) => feature.length > 0)) {
+            self.postMessage({
+                error: "encrypted DJI logs need an online key service and are not supported offline",
+            });
+            return;
+        }
+        const frames = parser.frames();
         const startTime = new Date(frames[0].custom.dateTime).getTime();
         self.postMessage({
             metadata: {
