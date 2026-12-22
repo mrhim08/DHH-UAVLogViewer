@@ -750,6 +750,9 @@ export default {
                 ),
                 geocoder: false,
                 useBrowserRecommendedResolution: false,
+                // With the track drawn over the flat ground (see setup2), Cesium still hides what is
+                // further under it than the camera is above it: 10 km lower, only the globe's far side
+                depthPlaneEllipsoidOffset: -10000,
             });
         },
 
@@ -833,6 +836,9 @@ export default {
                             (ground - this.state.currentTrajectory[0][2]) * 100,
                         ) / 100;
                     this.terrainHeights = null;
+                    // That ground says nothing of what is under it: draw the track over it, so that
+                    // a flight lower than its takeoff stays in view
+                    this.viewer.scene.globe.depthTestAgainstTerrain = false;
                 }
                 this.processTrajectory(this.state.currentTrajectory);
                 this.addModel();
@@ -864,10 +870,14 @@ export default {
                     return;
                 }
                 setTimeout(this.updateTimelineColors, 500);
-                this.globeOpacityInterval = setInterval(
-                    this.updateGlobeOpacity,
-                    1000,
-                );
+                // the scale bar too: moveEnd doesn't come while the camera follows the vehicle, and
+                // the first one came before the ground was loaded
+                const refresh = () => {
+                    this.updateGlobeOpacity();
+                    this.updateScaleBar();
+                };
+                refresh();
+                this.globeOpacityInterval = setInterval(refresh, 1000);
             } catch (e) {
                 console.error("Error in Cesium setup2:", e);
                 this.state.mapLoading = false;
@@ -916,7 +926,7 @@ export default {
                 console.log("no time");
                 return;
             }
-            const cartesian = this.model.position.getValue(
+            const cartesian = this.model?.position?.getValue(
                 this.viewer.clock.currentTime,
             );
             if (!cartesian) {
@@ -944,12 +954,10 @@ export default {
             if (this.state.vehicle === "boat") {
                 update([position]);
                 console.log("skipping sample");
-            } else if (!this.viewer.terrainProvider.availability) {
-                // the flat globe (no terrain tileset): the ground is at height 0. Cesium can't
-                // sample it, and the globe stayed see-through, hiding the track
-                update([
-                    new Cartographic(position.longitude, position.latitude, 0),
-                ]);
+            } else if (!this.viewer.scene.globe.depthTestAgainstTerrain) {
+                // the track is drawn over the ground (see setup2): a see-through globe would only
+                // hide it from afar
+                update([position]);
             } else {
                 const promise = sampleTerrainMostDetailed(
                     this.viewer.terrainProvider,

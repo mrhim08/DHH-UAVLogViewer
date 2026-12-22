@@ -952,10 +952,14 @@ export default {
                     config,
                 );
             } else {
-                // the same times, also when the axis changed (the log's start time arrived)
-                plotOptions.xaxis.range = this.gd._fullLayout.xaxis.range.map(
-                    (value) => this.axis.toAxis(previous.fromAxis(value)),
-                );
+                // the same times, also when the axis changed (the log's start time arrived), but
+                // only ones somebody chose: an automatic axis takes in the data loaded since
+                const { autorange, range } = this.gd._fullLayout.xaxis;
+                if (!autorange) {
+                    plotOptions.xaxis.range = range.map((value) =>
+                        this.axis.toAxis(previous.fromAxis(value)),
+                    );
+                }
                 Plotly.newPlot(this.gd, plotData, plotOptions, config);
             }
             console.log("plotting done in " + (Date.now() - start) + "ms");

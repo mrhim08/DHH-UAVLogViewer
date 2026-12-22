@@ -21,6 +21,11 @@ to the internet. The original credits and the GPLv3 license (`LICENSE`) stay.
   with `scripts/package-viewer.mjs`. `scripts/check-reproducible.mjs` builds twice and compares every file.
 - **Workflows.** The deploy workflows do not run on push (hand start only); nothing is published.
 - **Branding.** DHH name and logo; Titan's logo and the map-provider logos are gone.
+- **Display fixes** (drop one when Titan fixes it). Over the flat globe the track and the vehicle are drawn on top of the
+  ground, so a flight lower than its takeoff stays in view (`CesiumViewer.vue`: `depthTestAgainstTerrain` off in `setup2`,
+  `depthPlaneEllipsoidOffset`); with the camera 2 to 20 cm above that ground, what is under it is black. The scale bar is
+  measured again every second. A graph opens with all of its data unless somebody chose a range (`Plotly.vue`, `plot`).
+  Tests: `test/unit/specs/sceneGround.spec.js` and `plotRange.spec.js`.
 
 ## Rules (do not weaken)
 
@@ -43,7 +48,7 @@ Windows. Run from the repository's folder in PowerShell:
 ```powershell
 git submodule update --init --recursive
 npx -y -p node@22.24.0 -p npm@10 -c "npm ci --ignore-scripts"
-npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 222 passed, 2 skipped
+npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 237 passed, 2 skipped
 npx -y -p node@22.24.0 -p npm@10 -c "npm run lint"
 npx -y -p node@22.24.0 -p npm@10 -c "npm run package"                 # viewer.zip, viewer.zip.sha256
 npx -y -p node@22.24.0 -p npm@10 -c "node scripts/check-reproducible.mjs"   # "0 different"
