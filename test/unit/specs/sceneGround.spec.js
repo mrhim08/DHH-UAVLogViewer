@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
     Cartesian3,
     Cartographic,
@@ -206,6 +208,63 @@ describe("updateGlobeOpacity before the model exists", () => {
         expect(() => updateGlobeOpacity.call(fake)).not.toThrow();
         expect(fake.viewer.scene.globe.translucency.enabled).toBe(true);
         expect(fake.viewer.scene.requestRender).not.toHaveBeenCalled();
+    });
+});
+
+describe("keeping the camera off the ground", () => {
+    test("the viewer stops it before it frees the graphics", () => {
+        const order = [];
+        const fake = {
+            state: {},
+            $eventHub: { $off: vi.fn() },
+            removeGroundClearance: vi.fn(() => order.push("remove")),
+            graphics: { destroy: vi.fn(() => order.push("graphics")) },
+            viewer: {
+                isDestroyed: () => false,
+                destroy: vi.fn(() => order.push("viewer")),
+            },
+        };
+        CesiumViewer.beforeUnmount.call(fake);
+        expect(fake.removeGroundClearance).toHaveBeenCalledTimes(1);
+        expect(order).toEqual(["remove", "graphics", "viewer"]);
+    });
+
+    test("the viewer tears down without it before the scene is set up", () => {
+        const fake = {
+            state: {},
+            $eventHub: { $off: vi.fn() },
+            viewer: { isDestroyed: () => false, destroy: vi.fn() },
+        };
+        expect(() => CesiumViewer.beforeUnmount.call(fake)).not.toThrow();
+    });
+
+    // asyncSetup needs a whole viewer (terrain, entities, knockout): the wiring is pinned in the source
+    describe("in asyncSetup", () => {
+        const source = readFileSync(
+            join(
+                process.cwd(),
+                "src/features/scene/components/CesiumViewer.vue",
+            ),
+            "utf8",
+        ).replace(/\s+/g, " ");
+
+        test("listens before every frame and keeps the way to stop it", () => {
+            expect(source).toMatch(
+                /this\.removeGroundClearance = this\.viewer\.scene\.preRender\.addEventListener\( ?\(\) => keepOffGround\(this\.viewer\.scene\),? ?\)/,
+            );
+        });
+
+        test("starts right after the graphics quality is applied", () => {
+            expect(source).toMatch(
+                /this\.graphics\.apply\(this\.state\.graphicsQuality\); this\.removeGroundClearance =/,
+            );
+        });
+
+        test("imports keepOffGround from its module", () => {
+            expect(source).toMatch(
+                /import \{ keepOffGround \} from "@\/features\/scene\/lib\/groundClearance\.js"/,
+            );
+        });
     });
 });
 

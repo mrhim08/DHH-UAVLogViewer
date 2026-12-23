@@ -23,9 +23,18 @@ to the internet. The original credits and the GPLv3 license (`LICENSE`) stay.
 - **Branding.** DHH name and logo; Titan's logo and the map-provider logos are gone.
 - **Display fixes** (drop one when Titan fixes it). Over the flat globe the track and the vehicle are drawn on top of the
   ground, so a flight lower than its takeoff stays in view (`CesiumViewer.vue`: `depthTestAgainstTerrain` off in `setup2`,
-  `depthPlaneEllipsoidOffset`); with the camera 2 to 20 cm above that ground, what is under it is black. The scale bar is
-  measured again every second. A graph opens with all of its data unless somebody chose a range (`Plotly.vue`, `plot`).
-  Tests: `test/unit/specs/sceneGround.spec.js` and `plotRange.spec.js`.
+  `depthPlaneEllipsoidOffset`). A camera that comes closer than 0.29 m to that ground, above or below it, is moved out to
+  0.3 m (`groundClearance.js`, started in `CesiumViewer.vue`'s `asyncSetup`); what was moved is given back only once the
+  camera, without it, would be fully outside the 0.3 m band, so a camera carried by the vehicle goes through the ground
+  with it. The camera's position is compared with where it was left within 1e-6 m on each component of its own frame's
+  coordinates (an absolute tolerance), because Cesium reads the camera's heading every frame for `camera.changed`, which
+  in a tracking frame can move `camera.position` by a few nanometers. The build adds a guard to Cesium's
+  `GroundAtmosphere.js` and `AtmosphereCommon.js` against the zero camera-to-vertex vector that paints tiles black up to
+  about 0.45 m (`scripts/ground-atmosphere-guard.mjs`, in `vite.config.js`); `npm run dev` runs without it, and the
+  build fails when either file no longer has the statement exactly once. The scale bar is measured again every second.
+  A graph opens with all of its data unless somebody chose a range (`Plotly.vue`, `plot`). Tests:
+  `test/unit/specs/sceneGround.spec.js`, `groundClearance.spec.js`, `groundClearanceCamera.spec.js`,
+  `groundAtmosphereGuard.spec.js` and `plotRange.spec.js`.
 
 ## Rules (do not weaken)
 
@@ -48,7 +57,7 @@ Windows. Run from the repository's folder in PowerShell:
 ```powershell
 git submodule update --init --recursive
 npx -y -p node@22.24.0 -p npm@10 -c "npm ci --ignore-scripts"
-npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 237 passed, 2 skipped
+npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 403 passed, 2 skipped
 npx -y -p node@22.24.0 -p npm@10 -c "npm run lint"
 npx -y -p node@22.24.0 -p npm@10 -c "npm run package"                 # viewer.zip, viewer.zip.sha256
 npx -y -p node@22.24.0 -p npm@10 -c "node scripts/check-reproducible.mjs"   # "0 different"

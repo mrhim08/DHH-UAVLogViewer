@@ -127,6 +127,7 @@ import ColorCoderRange from "@/features/scene/lib/colorCoderRange.js";
 import ColorCoderPlot from "@/features/scene/lib/colorCoderPlot.js";
 import { VehicleVisibility } from "@/features/scene/lib/vehicleVisibility.js";
 import { MouseControls } from "@/features/scene/lib/mouseControls.js";
+import { keepOffGround } from "@/features/scene/lib/groundClearance.js";
 import {
     GraphicsQuality,
     rangeBehind,
@@ -503,6 +504,7 @@ export default {
         if (this.viewer && !this.viewer.isDestroyed()) {
             this.vehicleVisibility?.destroy();
             this.mouseControls?.destroy();
+            this.removeGroundClearance?.();
             this.graphics?.destroy();
             this.viewer.destroy();
         }
@@ -581,6 +583,10 @@ export default {
                         ),
                     );
                     this.graphics.apply(this.state.graphicsQuality);
+                    this.removeGroundClearance =
+                        this.viewer.scene.preRender.addEventListener(() =>
+                            keepOffGround(this.viewer.scene),
+                        );
                     this.viewer.scene.postRender.addEventListener(
                         this.onFrameUpdate,
                     );
