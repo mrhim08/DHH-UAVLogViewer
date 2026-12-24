@@ -31,10 +31,24 @@ to the internet. The original credits and the GPLv3 license (`LICENSE`) stay.
   in a tracking frame can move `camera.position` by a few nanometers. The build adds a guard to Cesium's
   `GroundAtmosphere.js` and `AtmosphereCommon.js` against the zero camera-to-vertex vector that paints tiles black up to
   about 0.45 m (`scripts/ground-atmosphere-guard.mjs`, in `vite.config.js`); `npm run dev` runs without it, and the
-  build fails when either file no longer has the statement exactly once. The scale bar is measured again every second.
+  build fails when either file no longer has the statement exactly once. Cesium sets its underground flag before the
+  camera is moved in the frame. Measured on the flat globe, with the camera under the ground: a tile height callback of
+  Cesium's also writes to `scene._globeHeight` a height picked on a coarse tile (-56992 m and -6156 m where the ground is
+  at 0), so the flag stays false and no tile is drawn. Without a fix, a camera locked on a vehicle that goes under that
+  ground shows only the starry background. `undergroundSync.js` runs before and after each frame drawn (`preRender` and
+  `postRender`, connected in `CesiumViewer.vue`) and writes `scene._globeHeight` and `scene._cameraUnderground` for the
+  camera's position. It writes only in 3D, with the globe shown, a camera position, both fields present in the scene (if
+  one is missing it warns once) and a known ground height: 0 on the flat globe, `globe.getHeight` on real terrain, once
+  that has a value. It was checked with Cesium 1.146: the build stops when the sha256 of the whole `Scene.js`, with LF
+  line ends, is not that version's (`scripts/underground-sync-guard.mjs`), so any change to its text stops it, even a
+  harmless one or one in a comment. When it stops, check the fix again (camera locked on a vehicle that goes
+  underground: the ground stays in view, and a still camera draws no more frames), and only then update the hash, in
+  that script and in `undergroundSyncGuard.spec.js`. Cesium's other files are not checked. `npm run dev` does not run
+  the plugin; `undergroundSyncGuard.spec.js` makes the same check on the installed file.
+  The scale bar is measured again every second.
   A graph opens with all of its data unless somebody chose a range (`Plotly.vue`, `plot`). Tests:
   `test/unit/specs/sceneGround.spec.js`, `groundClearance.spec.js`, `groundClearanceCamera.spec.js`,
-  `groundAtmosphereGuard.spec.js` and `plotRange.spec.js`.
+  `groundAtmosphereGuard.spec.js`, `undergroundSync.spec.js`, `undergroundSyncGuard.spec.js` and `plotRange.spec.js`.
 
 ## Rules (do not weaken)
 
@@ -57,7 +71,7 @@ Windows. Run from the repository's folder in PowerShell:
 ```powershell
 git submodule update --init --recursive
 npx -y -p node@22.24.0 -p npm@10 -c "npm ci --ignore-scripts"
-npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 403 passed, 2 skipped
+npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 496 passed, 2 skipped
 npx -y -p node@22.24.0 -p npm@10 -c "npm run lint"
 npx -y -p node@22.24.0 -p npm@10 -c "npm run package"                 # viewer.zip, viewer.zip.sha256
 npx -y -p node@22.24.0 -p npm@10 -c "node scripts/check-reproducible.mjs"   # "0 different"

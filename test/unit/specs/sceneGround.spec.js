@@ -229,6 +229,23 @@ describe("keeping the camera off the ground", () => {
         expect(order).toEqual(["remove", "graphics", "viewer"]);
     });
 
+    test("the viewer stops the underground sync once, before it frees the graphics and the viewer", () => {
+        const order = [];
+        const fake = {
+            state: {},
+            $eventHub: { $off: vi.fn() },
+            removeUndergroundSync: vi.fn(() => order.push("remove")),
+            graphics: { destroy: vi.fn(() => order.push("graphics")) },
+            viewer: {
+                isDestroyed: () => false,
+                destroy: vi.fn(() => order.push("viewer")),
+            },
+        };
+        CesiumViewer.beforeUnmount.call(fake);
+        expect(fake.removeUndergroundSync).toHaveBeenCalledTimes(1);
+        expect(order).toEqual(["remove", "graphics", "viewer"]);
+    });
+
     test("the viewer tears down without it before the scene is set up", () => {
         const fake = {
             state: {},
@@ -250,7 +267,13 @@ describe("keeping the camera off the ground", () => {
 
         test("listens before every frame and keeps the way to stop it", () => {
             expect(source).toMatch(
-                /this\.removeGroundClearance = this\.viewer\.scene\.preRender\.addEventListener\( ?\(\) => keepOffGround\(this\.viewer\.scene\),? ?\)/,
+                /this\.removeGroundClearance = this\.viewer\.scene\.preRender\.addEventListener\( ?\(\) => beforeRender\(this\.viewer\.scene\),? ?\)/,
+            );
+        });
+
+        test("listens after every frame and keeps the way to stop it", () => {
+            expect(source).toMatch(
+                /this\.removeUndergroundSync = this\.viewer\.scene\.postRender\.addEventListener\( ?\(\) => syncUnderground\(this\.viewer\.scene\),? ?\)/,
             );
         });
 
@@ -260,9 +283,9 @@ describe("keeping the camera off the ground", () => {
             );
         });
 
-        test("imports keepOffGround from its module", () => {
+        test("imports beforeRender and syncUnderground from their module", () => {
             expect(source).toMatch(
-                /import \{ keepOffGround \} from "@\/features\/scene\/lib\/groundClearance\.js"/,
+                /import \{ beforeRender, syncUnderground,? \} from "@\/features\/scene\/lib\/undergroundSync\.js"/,
             );
         });
     });

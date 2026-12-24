@@ -7,6 +7,7 @@ import vue from "@vitejs/plugin-vue";
 import eslint from "vite-plugin-eslint2";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import groundAtmosphereGuard from "./scripts/ground-atmosphere-guard.mjs";
+import undergroundSyncGuard from "./scripts/underground-sync-guard.mjs";
 
 // The commit the app is built from, shown in the sidebar. Read from .git instead of running git;
 // in a worktree .git is a file naming its git directory. "unknown" without a repository.
@@ -79,6 +80,8 @@ export default defineConfig(({ command, mode }) => ({
         command === "serve" && mode !== "test" && eslint({ fix: true }),
         // Cesium's ground atmosphere without the NaN that paints tiles black; fails a build it cannot guard
         command === "build" && groundAtmosphereGuard(),
+        // changes no code; fails a build whose Cesium Scene.js is not as the underground sync was checked with
+        command === "build" && undergroundSyncGuard(),
     ],
     define: {
         _COMMIT_: JSON.stringify(gitCommit()),
