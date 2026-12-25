@@ -144,3 +144,122 @@ describe("the plot's mode bar", () => {
         expect(methods.popupButton).toBeTypeOf("function");
     });
 });
+
+describe("plot() with an expression that names something the log does not have", () => {
+    const roll = { name: "ATT.Roll", axis: 0, color: "#111" };
+    const pitch = { name: "ATT.Pitch", axis: 0, color: "#222" };
+    const badType = { name: "NOPE.x", axis: 0, color: "#333" };
+    const badField = { name: "ATT.Nope", axis: 0, color: "#444" };
+    // in the log, but its data has not arrived from the worker yet
+    const waiting = { name: "BARO.Alt", axis: 0, color: "#555" };
+
+    function plot(expressions) {
+        const fake = {
+            ...methods,
+            state: {
+                file: "flight.bin",
+                expressions,
+                expressionErrors: [],
+                plotCache: {},
+                plotLoading: true,
+                messages: {
+                    ATT: {
+                        time_boot_ms: [0, 100],
+                        Roll: [1, 2],
+                        Pitch: [3, 4],
+                    },
+                },
+                messageTypes: {
+                    ATT: { expressions: ["Roll", "Pitch"] },
+                    BARO: { expressions: ["Alt"] },
+                },
+                typesLoading: {},
+                typesFailed: {},
+                logGeneration: 0,
+            },
+            messagesInLog: ["ATT", "BARO"],
+            timeOrigin: {},
+            plotInstance: null,
+            axis: timeAxis({}),
+            gd: { on: vi.fn(), _fullLayout: { xaxis: {} } },
+            $eventHub: { $emit: vi.fn() },
+            calculateXAxisDomain: () => [0.02, 0.98],
+            csvButton: () => ({ name: "downloadCsv" }),
+            setAxisTitle: vi.fn(),
+            onRangeChanged: vi.fn(),
+            addModeShapes: vi.fn(),
+            addEvents: vi.fn(),
+            addParamChanges: vi.fn(),
+            addCursorLine: vi.fn(),
+        };
+        Core.newPlot.mockClear();
+        methods.plot.call(fake);
+        return fake;
+    }
+
+    const plottedNames = () =>
+        Core.newPlot.mock.calls.at(-1)?.[1].map((trace) => trace.name);
+
+    describe.each([
+        ["first", [badType, roll, pitch], 0],
+        ["in the middle", [roll, badType, pitch], 1],
+        ["last", [roll, pitch, badType], 2],
+    ])("when the wrong one is %s", (_, expressions, bad) => {
+        test("draws the other expressions", () => {
+            plot([...expressions]);
+            expect(plottedNames()).toEqual(["ATT.Roll", "ATT.Pitch"]);
+        });
+
+        test("puts an error on its line only", () => {
+            const { state } = plot([...expressions]);
+            const expected = [null, null, null];
+            expected[bad] = expect.stringContaining("NOPE");
+            expect(state.expressionErrors).toEqual(expected);
+        });
+    });
+
+    test("draws the others when a field name is wrong", () => {
+        const { state } = plot([badField, roll]);
+        expect(plottedNames()).toEqual(["ATT.Roll"]);
+        expect(state.expressionErrors).toEqual([
+            expect.stringContaining("ATT.Nope"),
+            null,
+        ]);
+    });
+
+    test("records every wrong expression, not only the first", () => {
+        const { state } = plot([badType, roll, badField]);
+        expect(state.expressionErrors).toEqual([
+            expect.stringContaining("NOPE"),
+            null,
+            expect.stringContaining("ATT.Nope"),
+        ]);
+    });
+
+    test("asks the worker for the waiting type and not for the unknown one", () => {
+        const { $eventHub } = plot([badType, waiting, roll]);
+        expect($eventHub.$emit.mock.calls).toEqual([["loadType", "BARO"]]);
+    });
+
+    test("still leaves out the expression that waits for its data", () => {
+        const { state } = plot([badType, waiting, roll]);
+        expect(plottedNames()).toEqual(["ATT.Roll"]);
+        expect(state.expressionErrors).toEqual([
+            expect.stringContaining("NOPE"),
+            null,
+            null,
+        ]);
+    });
+});
+
+describe("plot() after the last expression was removed", () => {
+    test("clears the errors of the expressions that are gone", () => {
+        const state = {
+            expressions: [],
+            expressionErrors: ["invalid message: NOPE"],
+            plotLoading: true,
+        };
+        methods.plot.call({ ...methods, state });
+        expect(state.expressionErrors).toEqual([]);
+    });
+});

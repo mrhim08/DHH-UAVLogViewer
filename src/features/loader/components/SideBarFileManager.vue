@@ -50,17 +50,32 @@ import { keepRaw, store, resetLogState } from "@/shared/stores/index.js";
 import { downloadObjectUrl } from "@/shared/lib/download.js";
 import { isAllowedLogUrl } from "@/shared/lib/allowedSource.js";
 import { typeLoadDone } from "@/features/plot/lib/messageLoading.js";
+import { createLoadSession } from "@/features/loader/lib/workerIsolation.js";
 
 // webpack 5 and Vite both bundle a worker created this way
-const worker = new Worker(
-    new URL("../parsers/parser.worker.js", import.meta.url),
-    { type: "module" },
+const session = createLoadSession(
+    () =>
+        new Worker(new URL("../parsers/parser.worker.js", import.meta.url), {
+            type: "module",
+        }),
 );
+
+// The last worker that was given a log to parse
+let parsingWorker = null;
+
+// The current worker, once it has its log: before that it has nothing to answer from
+function readyWorker() {
+    return session.worker === parsingWorker ? parsingWorker : null;
+}
+
+// The log download still on its way, if any
+let download = null;
 
 // Start parsing a log; clears everything left from a previous log first
 function parseLog(file, { isTlog, isDji }) {
     resetLogState();
-    worker.postMessage({ action: "parse", file, isTlog, isDji });
+    parsingWorker = session.worker;
+    parsingWorker.postMessage({ action: "parse", file, isTlog, isDji });
 }
 
 // The worker answers every loadType request; this is the net under a request that gets no answer
@@ -87,8 +102,8 @@ function finishTypeLoad(eventHub, reply) {
     eventHub.$emit("typeLoadDone", result);
 }
 
-// The worker lives as long as the page, but this component only exists while the sidebar shows
-// its home tab. Forward on-demand requests to the worker from one app-wide listener, registered
+// A log's worker outlives this component, which only exists while the sidebar shows its home
+// tab. Forward on-demand requests to the current worker from one app-wide listener, registered
 // the first time the component is created and never removed (per-instance listeners would either
 // stop working once the component is destroyed or pile up each time it is recreated).
 let workerRequestsForwarded = false;
@@ -101,6 +116,10 @@ function forwardWorkerRequests(eventHub) {
     }
     workerRequestsForwarded = true;
     eventHub.$on("loadType", (type) => {
+        const worker = readyWorker();
+        if (!worker) {
+            return;
+        }
         const request = { type, generation: store.logGeneration };
         worker.postMessage({ action: "loadType", ...request });
         const key = `${request.generation}:${type}`;
@@ -108,14 +127,14 @@ function forwardWorkerRequests(eventHub) {
         typeLoadTimers.set(
             key,
             setTimeout(
-                () => finishTypeLoad(eventHub, request),
+                session.guard(() => finishTypeLoad(eventHub, request)),
                 TYPE_LOAD_TIMEOUT_MS,
             ),
         );
     });
     eventHub.$on("trimFile", () => {
         // a plain array: the worker can't receive Vue's proxy of it
-        worker.postMessage({
+        readyWorker()?.postMessage({
             action: "trimFile",
             time: toRaw(store.timeRange),
         });
@@ -145,7 +164,30 @@ export default {
         this.$eventHub.$off("open-log-file", this.process);
     },
     mounted() {
-        worker.onmessage = (event) => {
+        const url = document.location.search.split("?file=")[1];
+        if (url && !urlFileLoaded) {
+            urlFileLoaded = true;
+            const source = decodeURIComponent(url);
+            // only the page's own origin and the log host; anything else is refused
+            if (isAllowedLogUrl(source, window.location.origin)) {
+                this.onLoadSample(source);
+            } else {
+                console.warn("refusing to load a log from", source);
+            }
+        }
+    },
+    methods: {
+        // a new worker for the log that was just chosen: the one chosen last wins
+        startLoad() {
+            const worker = session.start();
+            worker.onmessage = session.guard(this.onWorkerMessage);
+            // after start(), so the events abort() sends are dropped too
+            download?.abort?.();
+            // the earlier log's requests will get no answer
+            typeLoadTimers.forEach((timer) => clearTimeout(timer));
+            typeLoadTimers.clear();
+        },
+        onWorkerMessage(event) {
             if (event.data.percentage) {
                 this.state.processPercentage = event.data.percentage;
             } else if (event.data.availableMessages) {
@@ -174,21 +216,9 @@ export default {
             } else if (event.data.url) {
                 this.downloadFileFromURL(event.data.url);
             }
-        };
-        const url = document.location.search.split("?file=")[1];
-        if (url && !urlFileLoaded) {
-            urlFileLoaded = true;
-            const source = decodeURIComponent(url);
-            // only the page's own origin and the log host; anything else is refused
-            if (isAllowedLogUrl(source, window.location.origin)) {
-                this.onLoadSample(source);
-            } else {
-                console.warn("refusing to load a log from", source);
-            }
-        }
-    },
-    methods: {
+        },
         onLoadSample(file) {
+            this.startLoad();
             let url;
             if (file === "sample") {
                 this.state.file = "sample";
@@ -201,6 +231,7 @@ export default {
                 this.state.file = decodeURIComponent(urlParts.at(-1));
             }
             const oReq = new XMLHttpRequest();
+            download = oReq;
             console.log(`loading file from ${url}`);
 
             // Set the log type based on file extension, in any case (.BIN, .TLOG)
@@ -216,28 +247,28 @@ export default {
             oReq.responseType = "arraybuffer";
 
             // Use arrow function to preserve 'this' context
-            oReq.onload = () => {
+            oReq.onload = session.guard(() => {
                 const arrayBuffer = oReq.response;
 
                 this.transferMessage = "Download Done";
                 this.sampleLoaded = true;
                 parseLog(arrayBuffer, { isTlog, isDji });
-            };
+            });
             oReq.addEventListener(
                 "progress",
-                (e) => {
+                session.guard((e) => {
                     if (e.lengthComputable) {
                         this.uploadpercentage = (100 * e.loaded) / e.total;
                     }
-                },
+                }),
                 false,
             );
-            oReq.onerror = (error) => {
+            oReq.onerror = session.guard((error) => {
                 alert(
                     "unable to fetch remote file, check CORS settings in the target server",
                 );
                 console.log(error);
-            };
+            });
 
             oReq.send();
         },
@@ -271,6 +302,9 @@ export default {
             }
         },
         process: async function (file) {
+            this.startLoad();
+            // the progress of a download this file replaces would stay on screen
+            this.uploadpercentage = -1;
             this.state.file = file.name;
             this.state.processStatus = "Pre-processing...";
             this.state.processPercentage = 100;
@@ -279,16 +313,21 @@ export default {
             if (file.name.endsWith(".txt")) {
                 this.state.logType = "dji";
             }
+            // taken now: both are dropped if another log is chosen during the read
+            const parse = session.guard(parseLog);
+            const fail = session.guard((error) => {
+                console.error("Failed to read file", error);
+                this.state.processStatus =
+                    "Error reading file: " + (error?.message ?? error);
+            });
             let data;
             try {
                 data = await file.arrayBuffer();
             } catch (error) {
-                console.error("Failed to read file", error);
-                this.state.processStatus =
-                    "Error reading file: " + (error?.message ?? error);
+                fail(error);
                 return;
             }
-            parseLog(data, {
+            parse(data, {
                 isTlog: file.name.endsWith("tlog"),
                 isDji: file.name.endsWith("txt"),
             });

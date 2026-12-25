@@ -30,6 +30,8 @@ export class VehicleVisibility {
         const [fadeOut, fadeIn] = real ? [0, 1] : this.defaultFade;
         scene.globe.lightingFadeOutDistance = fadeOut;
         scene.globe.lightingFadeInDistance = fadeIn;
+        // the sky takes its light from scene.light: the camera's would turn it to night looking up
+        scene.globe.dynamicAtmosphereLighting = real;
         scene.requestRender();
     }
 

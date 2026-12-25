@@ -146,6 +146,11 @@ import {
     elapsedTimelineLabel,
     timelineLabel,
 } from "@/features/scene/lib/clockLabels.js";
+import {
+    cesiumTimeToMs,
+    isOutsideRange,
+    timelineRangeDiffers,
+} from "@/features/scene/lib/sceneTime.js";
 import { logStartTime, zoneOfFlight } from "@/shared/lib/flightTime.js";
 
 import {
@@ -402,25 +407,16 @@ export default {
         timeRange(range) {
             try {
                 if (range[1] > range[0]) {
-                    const cesiumStart = this.msToCesiumTime(
-                        range[0],
-                    ).secondsOfDay;
-                    const plotlyStart =
-                        this.viewer.timeline._startJulian.secondsOfDay;
-                    const cesiumEnd = this.msToCesiumTime(
-                        range[1],
-                    ).secondsOfDay;
-                    const plotlyEnd =
-                        this.viewer.timeline._endJulian.secondsOfDay;
+                    const wanted = [
+                        this.msToCesiumTime(range[0]),
+                        this.msToCesiumTime(range[1]),
+                    ];
+                    const { _startJulian, _endJulian } = this.viewer.timeline;
                     // If range has changed more than 1 second
                     if (
-                        Math.abs(cesiumStart - plotlyStart) > 1 ||
-                        Math.abs(cesiumEnd - plotlyEnd) > 1
+                        timelineRangeDiffers(wanted, [_startJulian, _endJulian])
                     ) {
-                        this.viewer.timeline.zoomTo(
-                            this.msToCesiumTime(range[0]),
-                            this.msToCesiumTime(range[1]),
-                        );
+                        this.viewer.timeline.zoomTo(...wanted);
                     }
                 }
             } catch (e) {
@@ -1400,14 +1396,11 @@ export default {
 
         onFrameUpdate() {
             // emits in "boot_time_ms" units.
-            let current = this.viewer.clock.currentTime.secondsOfDay;
-            current =
-                current > this.viewer.clock.startTime.secondsOfDay
-                    ? current
-                    : current + 86400;
-            const newFrameTime =
-                (current - this.viewer.clock.startTime.secondsOfDay) * 1000 +
-                this.startTimeMs;
+            const newFrameTime = cesiumTimeToMs(
+                this.viewer.clock.currentTime,
+                this.viewer.clock.startTime,
+                this.startTimeMs,
+            );
             if (newFrameTime === this.lastEmitted) {
                 // False alarm.
                 return;
@@ -1415,19 +1408,18 @@ export default {
             this.lastEmitted = newFrameTime;
             this.$eventHub.$emit("cesium-time-changed", newFrameTime);
             if (
-                this.viewer.clock.currentTime < this.timelineStart ||
-                this.viewer.clock.currentTime > this.timelineStop
+                isOutsideRange(
+                    this.viewer.clock.currentTime,
+                    this.timelineStart,
+                    this.timelineStop,
+                )
             ) {
                 this.viewer.clock.currentTime = this.timelineStart.clone();
             }
         },
 
         cesiumTimeToMs(time) {
-            let result = time.secondsOfDay - this.start.secondsOfDay;
-            if (result < 0) {
-                result += 86400;
-            }
-            return this.startTimeMs + result * 1000;
+            return cesiumTimeToMs(time, this.start, this.startTimeMs);
         },
 
         msToCesiumTime(ms) {

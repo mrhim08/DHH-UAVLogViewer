@@ -59,11 +59,18 @@ to the internet. The original credits and the GPLv3 license (`LICENSE`) stay.
   `plotModeBands.spec.js`.
   A graph waits for its message types without a timer of its own: the parser worker answers every `loadType` request
   with `typeLoadDone` and the log's number, after the data (`loadTypeReply.js`). Expressions with their data are drawn and
-  those still loading are left out, but one naming a message or field that the log's list does not have stops the whole
-  redraw, as in Titan's. A type that does not come gets one alert and a red line under its expression
+  those still loading are left out, and one naming a message or field that the log's list does not have gets its own
+  red line without stopping the others. A type that does not come gets one alert and a red line under its expression
   (`messageLoading.js`, `Plotly.vue`; `SideBarFileManager.vue` gives up after 60 s without an answer). Tests:
   `loadTypeReply.spec.js`, `messageLoading.spec.js`, `logLoadState.spec.js` and `plotWaitsForMessages.spec.js`.
   The graph's toolbar has no "Open in new window" button.
+  Each log gets its own parser worker, and the log chosen last wins: the earlier worker is terminated, its download is
+  aborted and the callbacks of its load are dropped (`createLoadSession` in `workerIsolation.js`). Until the new log is
+  read, `loadType` and `trimFile` requests are ignored. Tests: `workerIsolation.spec.js`.
+  Time differences in the 3D view go through `sceneTime.js`, never `secondsOfDay`, so a log longer than a day keeps its
+  days. Tests: `sceneTime.spec.js`.
+  A log without an absolute time or a position is lit from the camera, with `dynamicAtmosphereLighting` off so the sky
+  does not turn to night (`vehicleVisibility.js`). Tests: `vehicleVisibility.spec.js`.
   For a log without an absolute time the 3D view's clock and timeline show the log's own time ("Time since boot" for a
   DataFlash log, "Since log start" for others) on a fixed base date (`clockLabels.js`, `CesiumViewer.vue`'s
   `getTimeStart`). Tests: `elapsedClock.spec.js`.
@@ -94,7 +101,7 @@ Windows. Run from the repository's folder in PowerShell:
 ```powershell
 git submodule update --init --recursive
 npx -y -p node@22.24.0 -p npm@10 -c "npm ci --ignore-scripts"
-npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 729 passed, 2 skipped
+npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 807 passed, 2 skipped
 npx -y -p node@22.24.0 -p npm@10 -c "npm run lint"
 npx -y -p node@22.24.0 -p npm@10 -c "npm run package"                 # viewer.zip, viewer.zip.sha256
 npx -y -p node@22.24.0 -p npm@10 -c "node scripts/check-reproducible.mjs"   # "0 different"

@@ -760,22 +760,15 @@ export default {
             }
             return newData;
         },
-        // false (and the first error recorded) when an expression can't be plotted
+        // one entry for each expression: why it can't be plotted, or null when it can
         expressionsArePlottable() {
-            const errors = [];
-            for (const expression of this.state.expressions) {
+            return this.state.expressions.map((expression) => {
                 const [canplot, error] = this.expressionCanBePlotted(
                     expression,
                     false,
                 );
-                if (!canplot) {
-                    errors.push(error);
-                    this.state.expressionErrors = errors;
-                    return false;
-                }
-                errors.push(null);
-            }
-            return true;
+                return canplot ? null : error;
+            });
         },
         // Plotly trace of an expression; also records its error and titles its y axis
         traceFor(expression) {
@@ -833,6 +826,7 @@ export default {
         },
         plot() {
             console.log("plot()");
+            this.state.expressionErrors = [];
             if (this.state.expressions.length === 0) {
                 console.log("no expressions to plot");
                 // e.g. the only requested plot's message could not be loaded
@@ -840,16 +834,15 @@ export default {
                 return;
             }
             plotOptions.title = { text: this.state.file };
-            this.state.expressionErrors = [];
-            if (!this.expressionsArePlottable()) {
-                this.state.plotLoading = false;
-                return;
-            }
+            const errors = this.expressionsArePlottable();
 
-            const messages = this.state.expressions.map((expression) =>
-                this.findMessagesInExpression(expression.name).map(
-                    (message) => message[0],
-                ),
+            // a wrong expression asks for nothing
+            const messages = this.state.expressions.map((expression, index) =>
+                errors[index]
+                    ? []
+                    : this.findMessagesInExpression(expression.name).map(
+                          (message) => message[0],
+                      ),
             );
             // typeLoadDone plots again once an answer is in
             requestMissing(this.state, messages.flat(), (type) =>
@@ -861,6 +854,10 @@ export default {
             // one entry of expressionErrors for each expression, in their order
             const datasets = [];
             this.state.expressions.forEach((expression, index) => {
+                if (errors[index]) {
+                    this.state.expressionErrors.push(errors[index]);
+                    return;
+                }
                 const { status, message } = expressionStatus(
                     this.state,
                     messages[index],
