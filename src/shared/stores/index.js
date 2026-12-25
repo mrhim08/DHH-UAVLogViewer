@@ -80,6 +80,11 @@ export const store = reactive({
     expressions: [], // holds message name
     expressionErrors: [],
     plotCache: {},
+    // message types asked of the parser worker, and those it could not load (messageLoading.js)
+    typesLoading: {},
+    typesFailed: {},
+    // the number of the log, so that an answer about an earlier one is told apart
+    logGeneration: 0,
     allAxis: [0, 1, 2, 3, 4, 5],
     // the plot series colours, bright enough for the dark plots (theme.css)
     allColors: [
@@ -156,6 +161,9 @@ export function resetLogState() {
         expressions: [],
         expressionErrors: [],
         plotCache: {},
+        typesLoading: {},
+        typesFailed: {},
+        logGeneration: store.logGeneration + 1,
         // the mode color palette is sized for the log's flight modes
         colors: [],
         cssColors: [],

@@ -57,6 +57,16 @@ to the internet. The original credits and the GPLv3 license (`LICENSE`) stay.
   start (`modeBandEnd.js`); both are used in `Plotly.vue`. Tests:
   `clockLabels.spec.js`, `statText.spec.js`, `plotLegendStats.spec.js`, `modeBandEnd.spec.js` and
   `plotModeBands.spec.js`.
+  A graph waits for its message types without a timer of its own: the parser worker answers every `loadType` request
+  with `typeLoadDone` and the log's number, after the data (`loadTypeReply.js`). Expressions with their data are drawn and
+  those still loading are left out, but one naming a message or field that the log's list does not have stops the whole
+  redraw, as in Titan's. A type that does not come gets one alert and a red line under its expression
+  (`messageLoading.js`, `Plotly.vue`; `SideBarFileManager.vue` gives up after 60 s without an answer). Tests:
+  `loadTypeReply.spec.js`, `messageLoading.spec.js`, `logLoadState.spec.js` and `plotWaitsForMessages.spec.js`.
+  The graph's toolbar has no "Open in new window" button.
+  For a log without an absolute time the 3D view's clock and timeline show the log's own time ("Time since boot" for a
+  DataFlash log, "Since log start" for others) on a fixed base date (`clockLabels.js`, `CesiumViewer.vue`'s
+  `getTimeStart`). Tests: `elapsedClock.spec.js`.
 - **Cesium's versions.** `package.json` allows newer Cesium, so the build stops unless `cesium` and the `@cesium/*`
   packages are exactly the checked ones, with none added, missing or nested (`scripts/cesium-version-guard.mjs`, in
   `vite.config.js`; the versions are listed there). Other than by these versions and the guards above, Cesium's files
@@ -84,7 +94,7 @@ Windows. Run from the repository's folder in PowerShell:
 ```powershell
 git submodule update --init --recursive
 npx -y -p node@22.24.0 -p npm@10 -c "npm ci --ignore-scripts"
-npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 655 passed, 2 skipped
+npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 729 passed, 2 skipped
 npx -y -p node@22.24.0 -p npm@10 -c "npm run lint"
 npx -y -p node@22.24.0 -p npm@10 -c "npm run package"                 # viewer.zip, viewer.zip.sha256
 npx -y -p node@22.24.0 -p npm@10 -c "node scripts/check-reproducible.mjs"   # "0 different"
@@ -135,4 +145,4 @@ Whoever embeds the viewer in another app must set the same browser rules, or the
 
 - Encrypted DJI logs cannot be read (a key server would be needed).
 - No satellite imagery, and no terrain unless a tileset is served from the page's own origin.
-- A graph in a window of its own, and links to other sites, do not work.
+- A graph in a window of its own (the graph's toolbar has no button for one), and links to other sites, do not work.

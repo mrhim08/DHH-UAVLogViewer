@@ -138,7 +138,14 @@ import {
     saveGraphics,
 } from "@/features/scene/lib/graphicsQuality.js";
 import { restoreVehicleModel } from "@/features/scene/lib/vehicleModel.js";
-import { clockDate, timelineLabel } from "@/features/scene/lib/clockLabels.js";
+import {
+    clockDate,
+    elapsedClockLabel,
+    elapsedClockTime,
+    elapsedStart,
+    elapsedTimelineLabel,
+    timelineLabel,
+} from "@/features/scene/lib/clockLabels.js";
 import { logStartTime, zoneOfFlight } from "@/shared/lib/flightTime.js";
 
 import {
@@ -613,6 +620,9 @@ export default {
                     ]);
                     this.viewer.scene.globe.depthTestAgainstTerrain = true;
                     this.viewer.animation.viewModel.timeFormatter = (date) => {
+                        if (this.showsElapsedTime()) {
+                            return elapsedClockTime(date);
+                        }
                         const isoString = JulianDate.toIso8601(date);
                         let dateTime = DateTime.fromISO(isoString);
                         // local time where the flight is (see flightTimeZone); a zone newer
@@ -632,13 +642,15 @@ export default {
                     };
                     // the clock's date and the timeline's labels in the same zone as that time
                     this.viewer.animation.viewModel.dateFormatter = (date) =>
-                        clockDate(date, this.flightTimeZone);
-                    this.viewer.timeline.makeLabel = (date) =>
-                        timelineLabel(
-                            date,
-                            this.flightTimeZone,
-                            this.viewer.timeline._timeBarSecondsSpan,
-                        );
+                        this.showsElapsedTime()
+                            ? elapsedClockLabel(this.state.logType === "bin")
+                            : clockDate(date, this.flightTimeZone);
+                    this.viewer.timeline.makeLabel = (date) => {
+                        const span = this.viewer.timeline._timeBarSecondsSpan;
+                        return this.showsElapsedTime()
+                            ? elapsedTimelineLabel(date, span)
+                            : timelineLabel(date, this.flightTimeZone, span);
+                    };
                     // Attach hover handler
                     const handler = new ScreenSpaceEventHandler(
                         this.viewer.scene.canvas,
@@ -1127,6 +1139,11 @@ export default {
             );
         },
 
+        // a log without an absolute time (not known until getTimeStart has set start)
+        showsElapsedTime() {
+            return !this.hasLogTime && this.start !== undefined;
+        },
+
         // the absolute time at the first trajectory point (startTimeMs)
         getTimeStart() {
             const start = new Date(
@@ -1134,8 +1151,8 @@ export default {
             );
             this.hasLogTime = !Number.isNaN(start.getTime());
             if (!this.hasLogTime) {
-                // no absolute time in the log: an arbitrary fixed date
-                return JulianDate.fromDate(new Date(2015, 2, 25, 16));
+                // no absolute time in the log: the clock shows the log's own time
+                return JulianDate.fromDate(elapsedStart(this.startTimeMs));
             }
             return JulianDate.fromDate(start);
         },

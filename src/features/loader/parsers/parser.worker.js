@@ -4,6 +4,7 @@ import { onMessage } from "./workerMessages";
 import { MavlinkParser } from "./mavlinkParser";
 import DataflashParser from "./JsDataflashParser/parser";
 import DjiParser from "./djiParser";
+import { answerLoadType } from "./loadTypeReply";
 
 let parser;
 onMessage(async function (event) {
@@ -47,16 +48,9 @@ onMessage(async function (event) {
             ]);
         }
     } else if (event.data.action === "loadType") {
-        if (!parser) {
-            console.log("parser not ready");
-            return;
-        }
-        try {
-            parser.loadType(event.data.type.split("[")[0]);
-        } catch (e) {
-            // e.g. a type the log does not contain; the page times out waiting for it
-            console.warn(`could not load message type ${event.data.type}:`, e);
-        }
+        answerLoadType(parser, event.data, (message) =>
+            self.postMessage(message),
+        );
     } else if (event.data.action === "trimFile") {
         parser.trimFile(event.data.time);
     }

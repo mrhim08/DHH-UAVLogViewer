@@ -49,6 +49,7 @@ import { toRaw } from "vue";
 import { keepRaw, store, resetLogState } from "@/shared/stores/index.js";
 import { downloadObjectUrl } from "@/shared/lib/download.js";
 import { isAllowedLogUrl } from "@/shared/lib/allowedSource.js";
+import { typeLoadDone } from "@/features/plot/lib/messageLoading.js";
 
 // webpack 5 and Vite both bundle a worker created this way
 const worker = new Worker(
@@ -60,6 +61,30 @@ const worker = new Worker(
 function parseLog(file, { isTlog, isDji }) {
     resetLogState();
     worker.postMessage({ action: "parse", file, isTlog, isDji });
+}
+
+// The worker answers every loadType request; this is the net under a request that gets no answer
+const TYPE_LOAD_TIMEOUT_MS = 60_000;
+const typeLoadTimers = new Map();
+
+// The worker's answer to a loadType request, or the end of the wait for one
+function finishTypeLoad(eventHub, reply) {
+    const key = `${reply.generation}:${reply.type}`;
+    clearTimeout(typeLoadTimers.get(key));
+    typeLoadTimers.delete(key);
+    // only the types a plot asked for: widgets and the 3D view send loadType too
+    const waiting = Boolean(store.typesLoading[reply.type]);
+    if (!waiting && !store.typesFailed[reply.type]) {
+        return;
+    }
+    const result = typeLoadDone(store, reply);
+    if (!result) {
+        return;
+    }
+    if (result.failed && waiting) {
+        alert(`Could not load ${result.type} from this log`);
+    }
+    eventHub.$emit("typeLoadDone", result);
 }
 
 // The worker lives as long as the page, but this component only exists while the sidebar shows
@@ -76,7 +101,17 @@ function forwardWorkerRequests(eventHub) {
     }
     workerRequestsForwarded = true;
     eventHub.$on("loadType", (type) => {
-        worker.postMessage({ action: "loadType", type });
+        const request = { type, generation: store.logGeneration };
+        worker.postMessage({ action: "loadType", ...request });
+        const key = `${request.generation}:${type}`;
+        clearTimeout(typeLoadTimers.get(key));
+        typeLoadTimers.set(
+            key,
+            setTimeout(
+                () => finishTypeLoad(eventHub, request),
+                TYPE_LOAD_TIMEOUT_MS,
+            ),
+        );
     });
     eventHub.$on("trimFile", () => {
         // a plain array: the worker can't receive Vue's proxy of it
@@ -132,6 +167,8 @@ export default {
             } else if (event.data.files) {
                 this.state.files = keepRaw(event.data.files);
                 this.$eventHub.$emit("messages");
+            } else if (event.data.typeLoadDone) {
+                finishTypeLoad(this.$eventHub, event.data.typeLoadDone);
             } else if (event.data.error) {
                 this.state.processStatus = event.data.error;
             } else if (event.data.url) {

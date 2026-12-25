@@ -27,6 +27,10 @@ import {
 } from "@/features/plot/lib/plotTimeAxis.js";
 import { statText } from "@/features/plot/lib/statText.js";
 import { modeBandEnd } from "@/features/plot/lib/modeBandEnd.js";
+import {
+    expressionStatus,
+    requestMissing,
+} from "@/features/plot/lib/messageLoading.js";
 
 let annotationsEvents = [];
 const annotationsModes = [];
@@ -228,9 +232,6 @@ function applyUrlRanges(param) {
     });
 }
 
-// instanced messages (TYPE[n]) in an expression; these are loaded on demand
-const INSTANCE_RE = /(?<!\.)\b[A-Z][A-Z0-9_]+\[\d\]/g;
-
 export default {
     data() {
         return {
@@ -341,6 +342,7 @@ export default {
         this.$eventHub.$on("togglePlot", this.togglePlot);
         this.$eventHub.$on("addPlots", this.addPlots);
         this.$eventHub.$on("plot", this.plot);
+        this.$eventHub.$on("typeLoadDone", this.plot);
     },
     beforeUnmount() {
         this.$eventHub.$off("cesium-time-changed", this.setCursorTime);
@@ -350,6 +352,7 @@ export default {
         this.$eventHub.$off("togglePlot", this.togglePlot);
         this.$eventHub.$off("addPlots", this.addPlots);
         this.$eventHub.$off("plot", this.plot);
+        this.$eventHub.$off("typeLoadDone", this.plot);
         clearInterval(this.interval);
         clearTimeout(this.plotTimer);
     },
@@ -421,35 +424,6 @@ export default {
         },
         resize() {
             Plotly.Plots.resize(this.gd);
-        },
-        waitForMessages(messages) {
-            for (const message of messages) {
-                this.$eventHub.$emit("loadType", message);
-            }
-            let interval;
-            let counter = 0;
-            return new Promise((resolve, reject) => {
-                interval = setInterval(() => {
-                    for (const message of messages) {
-                        if (!this.loadedMessages().includes(message)) {
-                            counter += 1;
-                            if (counter > 30) {
-                                // 30 * 300ms = 9 s timeout
-                                console.log("not resolving");
-                                clearInterval(interval);
-                                reject(
-                                    new Error(
-                                        `Could not load messageType ${message}`,
-                                    ),
-                                );
-                            }
-                            return;
-                        }
-                    }
-                    clearInterval(interval);
-                    resolve();
-                }, 300);
-            });
         },
         onRangeChanged(event) {
             this.addMaxMinMeanToTitles();
@@ -534,38 +508,8 @@ export default {
             };
         },
 
-        // instanced messages the plots need that are not loaded yet (ATT, GPS... come with the log)
-        missingInstances(plots) {
-            const requested = new Set();
-            for (const plot of plots) {
-                for (const message of plot[0].match(INSTANCE_RE) ?? []) {
-                    if (
-                        !(message in this.state.messages) &&
-                        !requested.has(message)
-                    ) {
-                        console.log("missing message type: " + message);
-                        requested.add(message);
-                    }
-                }
-            }
-            return [...requested];
-        },
-
         addPlots(plots) {
             this.state.plotLoading = true;
-            const requested = this.missingInstances(plots);
-            if (requested.length > 0) {
-                console.log(requested);
-                this.waitForMessages(requested)
-                    .then(() => {
-                        this.addPlots(plots);
-                    })
-                    .catch((e) => {
-                        alert(e);
-                        this.plot();
-                    });
-                return;
-            }
             const newplots = [];
             for (const plot of plots) {
                 const expression = plot[0];
@@ -581,6 +525,10 @@ export default {
                 }
             }
             this.state.expressions.push(...newplots);
+            // nothing new: no redraw follows that would take the overlay away
+            if (newplots.length === 0) {
+                this.state.plotLoading = false;
+            }
         },
         resetAxis(index) {
             // Resets the Y axis so that the next plot autoranges
@@ -687,9 +635,6 @@ export default {
             }
             return [true, ""];
         },
-        messagesAreAvailable(messages) {
-            return messages.every((message) => message in this.state.messages);
-        },
         // time axis of an expression: its first message's, or the attitude's when it has none
         expressionTimes(messages) {
             if (messages.length > 0) {
@@ -732,12 +677,12 @@ export default {
                 (field) => field[0],
             );
             console.log(messages);
-            if (
-                messages.length > 0 &&
-                this.state.messages[messages[0]] === undefined
-            ) {
-                console.log("ERROR: message " + messages[0] + " not found");
-                return { error: "message " + messages[0] + " not found" };
+            const missing = messages.find(
+                (message) => this.state.messages[message] === undefined,
+            );
+            if (missing !== undefined) {
+                console.log("ERROR: message " + missing + " not found");
+                return { error: "message " + missing + " not found" };
             }
             const x = this.expressionTimes(messages);
             let f;
@@ -897,28 +842,39 @@ export default {
             plotOptions.title = { text: this.state.file };
             this.state.expressionErrors = [];
             if (!this.expressionsArePlottable()) {
+                this.state.plotLoading = false;
                 return;
             }
 
-            const messages = this.state.expressions.flatMap((expression) =>
+            const messages = this.state.expressions.map((expression) =>
                 this.findMessagesInExpression(expression.name).map(
                     (message) => message[0],
                 ),
             );
-            if (!this.messagesAreAvailable(messages)) {
-                this.waitForMessages(messages)
-                    .then(this.plot)
-                    .catch((e) => {
-                        alert(e);
-                        this.plot();
-                    });
-            }
+            // typeLoadDone plots again once an answer is in
+            requestMissing(this.state, messages.flat(), (type) =>
+                this.$eventHub.$emit("loadType", type),
+            );
 
             const previous = this.axis;
             this.axis = timeAxis(this.timeOrigin);
-            const datasets = this.state.expressions.map((expression) =>
-                this.traceFor(expression),
-            );
+            // one entry of expressionErrors for each expression, in their order
+            const datasets = [];
+            this.state.expressions.forEach((expression, index) => {
+                const { status, message } = expressionStatus(
+                    this.state,
+                    messages[index],
+                );
+                if (status === "ready") {
+                    datasets.push(this.traceFor(expression));
+                } else {
+                    this.state.expressionErrors.push(
+                        status === "failed"
+                            ? `message ${message} not found`
+                            : null,
+                    );
+                }
+            });
             let start = new Date();
             console.log("starting plotting itself...");
 
@@ -935,7 +891,7 @@ export default {
                 domain: this.calculateXAxisDomain(),
             };
             const config = {
-                modeBarButtonsToAdd: [this.csvButton(), this.popupButton()],
+                modeBarButtonsToAdd: [this.csvButton()],
                 scrollZoom: true,
                 editable: true,
                 // the mode bands are background: titles and legend stay editable, the bands do not move
@@ -1212,9 +1168,6 @@ export default {
                     ...annotationsParams,
                 ],
             ];
-        },
-        loadedMessages() {
-            return Object.keys(this.state.messages);
         },
     },
 };
