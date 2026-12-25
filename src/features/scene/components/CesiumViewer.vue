@@ -138,6 +138,7 @@ import {
     saveGraphics,
 } from "@/features/scene/lib/graphicsQuality.js";
 import { restoreVehicleModel } from "@/features/scene/lib/vehicleModel.js";
+import { clockDate, timelineLabel } from "@/features/scene/lib/clockLabels.js";
 import { logStartTime, zoneOfFlight } from "@/shared/lib/flightTime.js";
 
 import {
@@ -629,6 +630,15 @@ export default {
                             DateTime.TIME_SIMPLE,
                         )} (${offset})`;
                     };
+                    // the clock's date and the timeline's labels in the same zone as that time
+                    this.viewer.animation.viewModel.dateFormatter = (date) =>
+                        clockDate(date, this.flightTimeZone);
+                    this.viewer.timeline.makeLabel = (date) =>
+                        timelineLabel(
+                            date,
+                            this.flightTimeZone,
+                            this.viewer.timeline._timeBarSecondsSpan,
+                        );
                     // Attach hover handler
                     const handler = new ScreenSpaceEventHandler(
                         this.viewer.scene.canvas,

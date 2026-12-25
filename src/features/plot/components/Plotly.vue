@@ -25,6 +25,8 @@ import {
     sameRange,
     timeAxis,
 } from "@/features/plot/lib/plotTimeAxis.js";
+import { statText } from "@/features/plot/lib/statText.js";
+import { modeBandEnd } from "@/features/plot/lib/modeBandEnd.js";
 
 let annotationsEvents = [];
 const annotationsModes = [];
@@ -485,13 +487,17 @@ export default {
 
                 for (let i = 0; i < len; i++) {
                     const x = trace.x[i];
+                    // null is a break in the plotted line, not a value
+                    if (trace.y[i] === null) {
+                        continue;
+                    }
                     if (x > xRange[0] && x < xRange[1]) {
                         yInside.push(trace.y[i]);
                     }
                 }
-                const extraData = ` | Min: ${Math.min(...yInside).toFixed(2)} \
-    Max: ${Math.max(...yInside).toFixed(2)} \
-    Mean: ${average(yInside).toFixed(2)}`;
+                const extraData = ` | Min: ${statText(Math.min(...yInside))} \
+    Max: ${statText(Math.max(...yInside))} \
+    Mean: ${statText(average(yInside))}`;
 
                 if (!trace.name.includes(extraData)) {
                     trace.name = trace.name.split(" | ")[0] + extraData;
@@ -1051,7 +1057,15 @@ export default {
         addModeShapes() {
             const shapes = [];
             const modeChanges = [...this.state.flightModeChanges];
-            modeChanges.push([this.axis.fromAxis(dataEnd(this.gd.data)), null]);
+            modeChanges.push([
+                modeBandEnd(
+                    this.axis,
+                    this.gd.data,
+                    this.state.timeRange,
+                    modeChanges.at(-1)?.[0],
+                ),
+                null,
+            ]);
 
             for (let i = 0; i < modeChanges.length - 1; i++) {
                 shapes.push({

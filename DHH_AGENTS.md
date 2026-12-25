@@ -43,12 +43,25 @@ to the internet. The original credits and the GPLv3 license (`LICENSE`) stay.
   line ends, is not that version's (`scripts/underground-sync-guard.mjs`), so any change to its text stops it, even a
   harmless one or one in a comment. When it stops, check the fix again (camera locked on a vehicle that goes
   underground: the ground stays in view, and a still camera draws no more frames), and only then update the hash, in
-  that script and in `undergroundSyncGuard.spec.js`. Cesium's other files are not checked. `npm run dev` does not run
-  the plugin; `undergroundSyncGuard.spec.js` makes the same check on the installed file.
+  that script and in `undergroundSyncGuard.spec.js`. `npm run dev` does not run the plugin;
+  `undergroundSyncGuard.spec.js` makes the same check on the installed file.
   The scale bar is measured again every second.
   A graph opens with all of its data unless somebody chose a range (`Plotly.vue`, `plot`). Tests:
   `test/unit/specs/sceneGround.spec.js`, `groundClearance.spec.js`, `groundClearanceCamera.spec.js`,
   `groundAtmosphereGuard.spec.js`, `undergroundSync.spec.js`, `undergroundSyncGuard.spec.js` and `plotRange.spec.js`.
+  The timeline's labels and the clock's date are in the flight's zone, as the clock's time is (`clockLabels.js`, set in
+  `CesiumViewer.vue`'s `asyncSetup` on Cesium's private `Timeline.makeLabel` and on the clock's `dateFormatter`). The
+  legend's Min, Max and Mean take three significant digits for a nonzero value between -1 and 1, and two decimals for
+  the rest, 0 included (`statText.js`). The three leave out the breaks in the plotted line (`null` in the data, which
+  was counted as 0). The last flight mode's band has an end also when no data is plotted, and never one before its
+  start (`modeBandEnd.js`); both are used in `Plotly.vue`. Tests:
+  `clockLabels.spec.js`, `statText.spec.js`, `plotLegendStats.spec.js`, `modeBandEnd.spec.js` and
+  `plotModeBands.spec.js`.
+- **Cesium's versions.** `package.json` allows newer Cesium, so the build stops unless `cesium` and the `@cesium/*`
+  packages are exactly the checked ones, with none added, missing or nested (`scripts/cesium-version-guard.mjs`, in
+  `vite.config.js`; the versions are listed there). Other than by these versions and the guards above, Cesium's files
+  are not checked. When it stops, check the display fixes again (the list is at the top of the script), and only then
+  update the versions, there and in `cesiumVersionGuard.spec.js`.
 
 ## Rules (do not weaken)
 
@@ -71,7 +84,7 @@ Windows. Run from the repository's folder in PowerShell:
 ```powershell
 git submodule update --init --recursive
 npx -y -p node@22.24.0 -p npm@10 -c "npm ci --ignore-scripts"
-npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 496 passed, 2 skipped
+npx -y -p node@22.24.0 -p npm@10 -c "npm run unit"                    # 655 passed, 2 skipped
 npx -y -p node@22.24.0 -p npm@10 -c "npm run lint"
 npx -y -p node@22.24.0 -p npm@10 -c "npm run package"                 # viewer.zip, viewer.zip.sha256
 npx -y -p node@22.24.0 -p npm@10 -c "node scripts/check-reproducible.mjs"   # "0 different"
@@ -91,9 +104,9 @@ git diff ORIG_HEAD HEAD -- package.json package-lock.json   # read all of it
 
 Then run the commands above, from `npm ci` to `check-reproducible`. Conflict rule: **no outside connection and DHH
 identity win; take Titan's fixes and features otherwise.** Hot spots: `index.html` (the CSP), `vite.config.js`,
-`SideBarFileManager.vue`, `CesiumViewer.vue`, `App.vue`, `package.json`. If Titan adds a feature that talks to a
-server, take the feature out, not the check. Commit, and ask the owner before `git push origin main`. DHHPlanner pins a
-commit that is on `main` of this fork, so push before anyone pins it.
+`SideBarFileManager.vue`, `CesiumViewer.vue`, `Plotly.vue`, `App.vue`, `package.json`. If Titan adds a feature that
+talks to a server, take the feature out, not the check. Commit, and ask the owner before `git push origin main`.
+DHHPlanner pins a commit that is on `main` of this fork, so push before anyone pins it.
 
 ## Handing the build to DHHPlanner and DHHPlanner-Autotune
 

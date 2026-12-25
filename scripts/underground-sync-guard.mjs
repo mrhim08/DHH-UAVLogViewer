@@ -1,8 +1,9 @@
 // A Vite plugin for the build: stops it when Cesium's Scene.js is not the one the underground sync was checked with.
 // The sync writes the private scene._globeHeight and scene._cameraUnderground (src/features/scene/lib/undergroundSync.js);
 // that is right only while a frame runs as in Cesium 1.146. So the sha256 of the whole file is pinned: any change to
-// its text stops the build, even a harmless one or one in a comment. Cesium's other files are not checked. It changes
-// no code.
+// its text stops the build, even a harmless one or one in a comment. Other guards check Cesium's ground atmosphere
+// shaders (scripts/ground-atmosphere-guard.mjs) and its packages' versions (scripts/cesium-version-guard.mjs).
+// It changes no code.
 // When it stops: check the sync again with the new Cesium (a camera locked on a vehicle that goes underground still
 // sees the ground, and draws no more frames once it is still), and only then update the hash, here and in
 // test/unit/specs/undergroundSyncGuard.spec.js.
